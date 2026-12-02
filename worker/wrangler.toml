@@ -1,0 +1,25 @@
+name = "enologo-api"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+# Variáveis não secretas. A chave Anthropic NÃO vai aqui:
+#   npx wrangler secret put ANTHROPIC_API_KEY
+[vars]
+MODEL = "claude-sonnet-5-5"
+EFFORT = "medium"
+MAX_SEARCHES = "5"
+# Códigos de grupo aceites, separados por vírgula. Trocar para "rodar" o link.
+ACCESS_CODES = "VINHO26"
+DEVICE_MONTHLY_QUOTA = "10"
+IP_DAILY_LIMIT = "20"
+# Aviso e bloqueio do lado do Worker. O limite duro de 50 EUR configura-se na
+# consola Anthropic (workspace dedicado), como rede de segurança.
+MONTHLY_BUDGET_EUR = "45"
+USD_TO_EUR = "0.87"
+ALLOWED_ORIGINS = "https://gpilatti.github.io,http://localhost:8080,http://127.0.0.1:8080,null"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "enologo"
+# Preencher com o ID devolvido por: npx wrangler d1 create enologo
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
