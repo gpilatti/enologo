@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0F0F10">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>Enólogo · Privacidade e dados</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  .doc { max-width: 680px; margin: 0 auto; padding: 24px 20px 60px; }
+  .doc h1 { font-size: 34px; margin-bottom: 6px; }
+  .doc h2 { font-size: 22px; margin: 28px 0 8px; color: var(--accent); }
+  .doc p, .doc li { color: var(--text-dim); font-size: 15px; margin-bottom: 10px; }
+  .doc ul { padding-left: 20px; }
+  .doc table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0 14px; }
+  .doc th, .doc td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); color: var(--text-dim); vertical-align: top; }
+  .doc th { color: var(--text); font-weight: 500; }
+  .doc .meta { color: var(--text-faint); font-size: 13px; }
+  .doc .lang-nav { margin: 10px 0 20px; font-size: 14px; }
+  .doc hr { border: none; border-top: 1px solid var(--border); margin: 40px 0; }
+</style>
+</head>
+<body>
+<div class="doc">
+  <a class="back-btn" href="./">‹ Enólogo</a>
+
+  <section id="pt" lang="pt-PT">
+    <h1>Privacidade e dados</h1>
+    <p class="meta">Versão de 2 de dezembro de 2026 · Piloto de testes</p>
+    <p class="lang-nav"><a href="#en">English version below</a></p>
+
+    <h2>Quem é responsável</h2>
+    <p>O Enólogo é um projeto pessoal de Gustavo Pilatti, em fase de testes com um grupo fechado. Para qualquer questão sobre os teus dados, fala com ele no grupo de WhatsApp onde recebeste o link.</p>
+
+    <h2>O que fica só no teu telemóvel</h2>
+    <ul>
+      <li>As fotos dos rótulos, as fichas, as notas e todo o histórico da adega ficam guardados no armazenamento local do browser (IndexedDB) deste dispositivo.</li>
+      <li>Não há conta, nome de utilizador, email ou palavra-passe.</li>
+      <li>Podes exportar ou apagar tudo em Definições. Desinstalar o app ou limpar os dados do site também apaga tudo.</li>
+    </ul>
+
+    <h2>O que é enviado quando fazes uma análise</h2>
+    <p>A foto do rótulo, o idioma e o contexto de guarda que indicaste (tipo de guarda, anos, notas) são enviados para o nosso servidor intermédio (Cloudflare Workers) e daí para a API da Anthropic, que gera a ficha com o modelo Claude e faz pesquisas web sobre o vinho.</p>
+    <ul>
+      <li>O nosso servidor não guarda a foto nem o texto da ficha. Só passa o pedido e regista o custo e o número de tokens.</li>
+      <li>A Anthropic não usa dados enviados pela API para treinar modelos. Pode guardar os pedidos por um período limitado para segurança e prevenção de abuso, segundo a sua política de privacidade comercial.</li>
+      <li>Não escrevas dados pessoais nas notas. Elas são enviadas ao modelo.</li>
+    </ul>
+
+    <h2>Dados de uso que registamos</h2>
+    <p>Para perceber se o app funciona e o que melhorar, registamos eventos anónimos numa base de dados da Cloudflare (Cloudflare D1):</p>
+    <table>
+      <tr><th>Dado</th><th>Para quê</th></tr>
+      <tr><td>Identificador aleatório do dispositivo, gerado pelo app</td><td>Contar utilizadores e aplicar a quota mensal. Não está ligado ao teu nome nem ao teu número.</td></tr>
+      <tr><td>Eventos de uso: abrir o app, instalar, iniciar e concluir análises, marcar garrafa como bebida, mudar idioma</td><td>Medir adoção e taxa de sucesso.</td></tr>
+      <tr><td>Erros (tipo de erro, ecrã, tempo de resposta)</td><td>Corrigir problemas.</td></tr>
+      <tr><td>Vinho identificado (nome, produtor, colheita), perfil, confiança e veredicto</td><td>Avaliar a qualidade das fichas.</td></tr>
+      <tr><td>A tua avaliação da ficha (👍/👎) e o comentário, se escreveres um</td><td>Afinar o enólogo.</td></tr>
+      <tr><td>Custo e tokens de cada análise</td><td>Controlar o orçamento do piloto.</td></tr>
+      <tr><td>Hash do endereço IP (SHA-256 com salt, truncado), nunca o IP em claro</td><td>Limitar abusos (máximo de análises por rede por dia).</td></tr>
+    </table>
+    <p>Não registamos fotos, notas de guarda, localização, contactos nem nenhum identificador do teu telemóvel.</p>
+
+    <h2>Base legal e prazos</h2>
+    <p>O tratamento assenta no interesse legítimo em operar e melhorar um serviço de testes que pediste para usar (art. 6.º, n.º 1, alínea f) do RGPD). Os dados de uso são apagados no fim do piloto ou, no máximo, 12 meses depois de recolhidos.</p>
+
+    <h2>Os teus direitos</h2>
+    <p>Podes pedir acesso ou eliminação dos dados de uso associados ao teu dispositivo. Como não sabemos quem és, precisamos do identificador do dispositivo, que podes obter exportando a adega em Definições. Tens também o direito de apresentar reclamação à CNPD (cnpd.pt).</p>
+
+    <h2>Subcontratantes</h2>
+    <ul>
+      <li>Anthropic PBC (EUA): geração da ficha e pesquisa web.</li>
+      <li>Cloudflare, Inc. (EUA, rede global): servidor intermédio e base de dados de uso.</li>
+      <li>GitHub, Inc. (EUA): alojamento das páginas do app.</li>
+      <li>Google Fonts: tipos de letra.</li>
+    </ul>
+  </section>
+
+  <hr>
+
+  <section id="en" lang="en">
+    <h1>Privacy and data</h1>
+    <p class="meta">Version of 2 December 2026 · Test pilot</p>
+
+    <h2>Who is responsible</h2>
+    <p>Enólogo is a personal project by Gustavo Pilatti, in testing with a closed group. For any question about your data, message him in the WhatsApp group where you got the link.</p>
+
+    <h2>What stays on your phone</h2>
+    <ul>
+      <li>Label photos, wine sheets, notes and your whole cellar history are stored in this device's browser storage (IndexedDB).</li>
+      <li>There is no account, username, email or password.</li>
+      <li>You can export or delete everything in Settings. Uninstalling the app or clearing site data also deletes everything.</li>
+    </ul>
+
+    <h2>What is sent when you run an analysis</h2>
+    <p>The label photo, language and the storage context you entered (storage type, years, notes) are sent to our intermediate server (Cloudflare Workers) and from there to the Anthropic API, which generates the sheet with the Claude model and runs web searches about the wine.</p>
+    <ul>
+      <li>Our server does not store the photo or the sheet text. It only forwards the request and logs cost and token counts.</li>
+      <li>Anthropic does not use data sent through the API to train models. It may retain requests for a limited period for safety and abuse prevention, under its commercial privacy policy.</li>
+      <li>Do not write personal data in the notes. They are sent to the model.</li>
+    </ul>
+
+    <h2>Usage data we log</h2>
+    <p>To understand whether the app works and what to improve, we log anonymous events in a Cloudflare database (Cloudflare D1): a random device identifier generated by the app; usage events (opening, installing, starting and finishing analyses, marking bottles as drunk, changing language); errors (error type, screen, response time); the identified wine (name, producer, vintage), profile, confidence and verdict; your rating of the sheet and optional comment; cost and tokens per analysis; and a salted, truncated SHA-256 hash of your IP address (never the IP itself) to limit abuse.</p>
+    <p>We do not log photos, storage notes, location, contacts or any identifier of your phone.</p>
+
+    <h2>Legal basis and retention</h2>
+    <p>Processing is based on legitimate interest in running and improving a test service you asked to use (GDPR Art. 6(1)(f)). Usage data is deleted at the end of the pilot or at most 12 months after collection.</p>
+
+    <h2>Your rights</h2>
+    <p>You can ask for access to, or deletion of, the usage data linked to your device. Since we do not know who you are, we need the device identifier, which you can get by exporting your cellar in Settings. You can also complain to the Portuguese data protection authority (CNPD, cnpd.pt).</p>
+
+    <h2>Processors</h2>
+    <ul>
+      <li>Anthropic PBC (USA): sheet generation and web search.</li>
+      <li>Cloudflare, Inc. (USA, global network): intermediate server and usage database.</li>
+      <li>GitHub, Inc. (USA): hosting of the app pages.</li>
+      <li>Google Fonts: typefaces.</li>
+    </ul>
+  </section>
+</div>
+</body>
+</html>
