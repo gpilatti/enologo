@@ -1,0 +1,250 @@
+// Extração e validação da ficha devolvida pelo modelo.
+//
+// O modelo é instruído a devolver só JSON, mas na prática pode aparecer:
+// fences markdown, texto antes/depois, várias chaves {...} no texto, números
+// como strings, enums em português, anos fora de ordem, campos em falta.
+// Este módulo tolera tudo isso e devolve sempre uma ficha com o schema
+// completo, ou lança um erro claro se não houver o mínimo para mostrar.
+(function (root) {
+  'use strict';
+
+  var SCHEMA_VERSION = 2;
+
+  // Devolve todos os objetos JSON de topo encontrados no texto, por ordem.
+  // Faz matching de chavetas respeitando strings e escapes.
+  function findJsonObjects(text) {
+    var out = [];
+    var depth = 0, start = -1, inStr = false, esc = false;
+    for (var i = 0; i < text.length; i++) {
+      var ch = text[i];
+      if (inStr) {
+        if (esc) esc = false;
+        else if (ch === '\\') esc = true;
+        else if (ch === '"') inStr = false;
+        continue;
+      }
+      if (ch === '"') { if (depth > 0) inStr = true; continue; }
+      if (ch === '{') { if (depth === 0) start = i; depth++; }
+      else if (ch === '}' && depth > 0) {
+        depth--;
+        if (depth === 0 && start >= 0) { out.push(text.slice(start, i + 1)); start = -1; }
+      }
+    }
+    return out;
+  }
+
+  function tryParse(s) {
+    try { return JSON.parse(s); } catch (e) {}
+    // Reparações baratas: vírgulas finais e aspas tipográficas.
+    try {
+      var fixed = s.replace(/,\s*([}\]])/g, '$1').replace(/[“”]/g, '"');
+      return JSON.parse(fixed);
+    } catch (e) {}
+    return null;
+  }
+
+  function extractJson(text) {
+    if (!text || typeof text !== 'string') return null;
+    var cleaned = text.replace(/```(?:json)?/gi, '').trim();
+    var direct = tryParse(cleaned);
+    if (direct && typeof direct === 'object' && !Array.isArray(direct)) return direct;
+    var candidates = findJsonObjects(cleaned);
+    // Preferir o maior objeto que tenha cara de ficha (wine ou drinking_window).
+    var best = null, bestLen = -1;
+    for (var i = 0; i < candidates.length; i++) {
+      var obj = tryParse(candidates[i]);
+      if (!obj || typeof obj !== 'object') continue;
+      var looks = obj.wine || obj.drinking_window || obj.verdict;
+      if (looks && candidates[i].length > bestLen) { best = obj; bestLen = candidates[i].length; }
+    }
+    return best;
+  }
+
+  // ---------- normalização ----------
+
+  function str(v, fallback) {
+    if (v == null) return fallback;
+    if (typeof v === 'string') return v.trim();
+    if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+    return fallback;
+  }
+
+  function num(v) {
+    if (typeof v === 'number' && isFinite(v)) return v;
+    if (typeof v === 'string') {
+      var m = v.replace(',', '.').match(/-?\d+(\.\d+)?/);
+      if (m) return Number(m[0]);
+    }
+    return null;
+  }
+
+  function year(v) {
+    var n = num(v);
+    if (n == null) return null;
+    n = Math.round(n);
+    return n >= 1800 && n <= 2200 ? n : null;
+  }
+
+  function arr(v) {
+    if (Array.isArray(v)) return v;
+    if (typeof v === 'string' && v.trim()) return v.split(/[,;]\s*/);
+    return [];
+  }
+
+  function pickEnum(v, map, fallback) {
+    var k = str(v, '').toLowerCase().replace(/[\s-]+/g, '_');
+    return Object.prototype.hasOwnProperty.call(map, k) ? map[k] : fallback;
+  }
+
+  var TYPE_MAP = {
+    red: 'red', tinto: 'red', white: 'white', branco: 'white', rose: 'rose', 'rosé': 'rose', rosado: 'rose',
+    sparkling: 'sparkling', espumante: 'sparkling', champagne: 'sparkling', fortified: 'fortified',
+    fortificado: 'fortified', generoso: 'fortified', sweet: 'sweet', doce: 'sweet', colheita_tardia: 'sweet',
+  };
+  var ACTION_MAP = {
+    drink_now: 'drink_now', beber_agora: 'drink_now', drink_soon: 'drink_soon', em_janela: 'drink_soon',
+    wait: 'wait', esperar: 'wait', guardar: 'wait', past_peak: 'past_peak', passou_do_pico: 'past_peak',
+  };
+  var CONF_MAP = { high: 'high', alta: 'high', medium: 'medium', media: 'medium', 'média': 'medium', low: 'low', baixa: 'low' };
+  var TIER_MAP = {
+    everyday: 'everyday', consumo_diario: 'everyday', premium: 'premium', long_aging: 'long_aging',
+    guarda_longa: 'long_aging', long_ageing: 'long_aging',
+  };
+
+  function normalizeWindow(dw, vintage, nowYear) {
+    dw = dw || {};
+    var ys = [year(dw.start_year), year(dw.peak_start_year), year(dw.peak_end_year), year(dw.end_year)];
+    var known = ys.filter(function (y) { return y != null; });
+    if (known.length === 0) return null;
+    // Preencher buracos com o que houver.
+    var s = ys[0], ps = ys[1], pe = ys[2], e = ys[3];
+    if (s == null) s = Math.min.apply(null, known);
+    if (e == null) e = Math.max.apply(null, known);
+    if (ps == null) ps = pe != null ? Math.min(pe, Math.max(s, pe - 2)) : s;
+    if (pe == null) pe = Math.max(ps, Math.min(e, ps + 2));
+    var sorted = [s, ps, pe, e].sort(function (a, b) { return a - b; });
+    return { start_year: sorted[0], peak_start_year: sorted[1], peak_end_year: sorted[2], end_year: sorted[3] };
+  }
+
+  function actionFromWindow(dw, nowYear) {
+    if (nowYear < dw.peak_start_year) return 'wait';
+    if (nowYear > dw.end_year || nowYear > dw.peak_end_year + Math.max(1, Math.round((dw.end_year - dw.peak_end_year) / 2))) return 'past_peak';
+    if (nowYear >= dw.peak_end_year - 1) return 'drink_now';
+    return 'drink_soon';
+  }
+
+  function cleanUrl(u) {
+    u = str(u, '');
+    return /^https?:\/\/[^\s"<>]+$/i.test(u) ? u : '';
+  }
+
+  // Devolve { ficha, warnings }. Lança Error se não houver o mínimo.
+  function normalizeFicha(raw, nowYear) {
+    nowYear = nowYear || new Date().getFullYear();
+    var warnings = [];
+    if (!raw || typeof raw !== 'object') throw new Error('ficha_missing');
+
+    var w = raw.wine || {};
+    var wine = {
+      name: str(w.name, '') || str(raw.name, ''),
+      producer: str(w.producer, ''),
+      region: str(w.region, ''),
+      country: str(w.country, ''),
+      vintage: year(w.vintage),
+      type: pickEnum(w.type, TYPE_MAP, 'red'),
+      grapes: arr(w.grapes).map(function (g) { return str(g, ''); }).filter(Boolean).slice(0, 12),
+    };
+    if (!wine.name) { wine.name = wine.producer || ''; warnings.push('wine.name'); }
+
+    var dw = normalizeWindow(raw.drinking_window, wine.vintage, nowYear);
+    if (!wine.name && !dw) throw new Error('ficha_incomplete');
+    if (!dw) {
+      warnings.push('drinking_window');
+      var base = wine.vintage || nowYear;
+      dw = { start_year: base + 1, peak_start_year: base + 2, peak_end_year: base + 4, end_year: base + 6 };
+    }
+
+    var v = raw.verdict || {};
+    var action = pickEnum(v.action, ACTION_MAP, null);
+    if (!action) { action = actionFromWindow(dw, nowYear); warnings.push('verdict.action'); }
+
+    var s = raw.serving || {};
+    var temp = num(s.temperature_celsius);
+    var decant = num(s.decant_minutes);
+
+    var ficha = {
+      schema_version: SCHEMA_VERSION,
+      wine: wine,
+      tier: pickEnum(raw.tier, TIER_MAP, null),
+      drinking_window: dw,
+      verdict: { short: str(v.short, '') || str(raw.verdict, '') || '', action: action },
+      justification: str(raw.justification, ''),
+      alerts: arr(raw.alerts)
+        .map(function (a) {
+          if (typeof a === 'string') return { title: a, description: '', severity: 'info' };
+          if (!a || typeof a !== 'object') return null;
+          return {
+            title: str(a.title, ''),
+            description: str(a.description, ''),
+            severity: str(a.severity, '').toLowerCase() === 'warning' ? 'warning' : 'info',
+          };
+        })
+        .filter(function (a) { return a && (a.title || a.description); })
+        .slice(0, 8),
+      serving: {
+        temperature_celsius: temp != null && temp > -5 && temp < 30 ? Math.round(temp) : null,
+        decant_minutes: decant != null && decant >= 0 && decant < 600 ? Math.round(decant) : 0,
+        glass_type: str(s.glass_type, ''),
+        food_pairings: arr(s.food_pairings).map(function (p) { return str(p, ''); }).filter(Boolean).slice(0, 8),
+      },
+      confidence: pickEnum(raw.confidence, CONF_MAP, 'medium'),
+      confidence_notes: str(raw.confidence_notes, ''),
+      sources: arr(raw.sources)
+        .map(function (x) {
+          if (typeof x === 'string') return cleanUrl(x) ? { title: '', url: cleanUrl(x) } : null;
+          if (!x || typeof x !== 'object') return null;
+          var url = cleanUrl(x.url);
+          return url ? { title: str(x.title, ''), url: url } : null;
+        })
+        .filter(Boolean)
+        .slice(0, 8),
+    };
+    if (!ficha.verdict.short) warnings.push('verdict.short');
+    return { ficha: ficha, warnings: warnings };
+  }
+
+  // Migra fichas guardadas por versões antigas (schema v1, sem versão).
+  function upgradeFicha(f, createdYear) {
+    if (f && f.schema_version === SCHEMA_VERSION) return f;
+    try { return normalizeFicha(f, createdYear).ficha; } catch (e) { return f; }
+  }
+
+  // Extrai campos parciais do JSON ainda incompleto, para mostrar durante o
+  // streaming (ex.: nome do vinho antes de a ficha estar completa).
+  function peekPartial(text) {
+    var out = {};
+    var grab = function (key) {
+      var m = text.match(new RegExp('"' + key + '"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"'));
+      if (!m) return null;
+      try { return JSON.parse('"' + m[1] + '"'); } catch (e) { return m[1]; }
+    };
+    out.name = grab('name');
+    out.producer = grab('producer');
+    var vm = text.match(/"vintage"\s*:\s*(\d{4})/);
+    out.vintage = vm ? Number(vm[1]) : null;
+    out.verdict = grab('short');
+    return out;
+  }
+
+  var api = {
+    SCHEMA_VERSION: SCHEMA_VERSION,
+    extractJson: extractJson,
+    findJsonObjects: findJsonObjects,
+    normalizeFicha: normalizeFicha,
+    upgradeFicha: upgradeFicha,
+    actionFromWindow: actionFromWindow,
+    peekPartial: peekPartial,
+  };
+  root.EnologoParse = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);
