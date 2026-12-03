@@ -12,6 +12,10 @@ O teu enólogo de bolso. Fotografa o rótulo de uma garrafa e o Enólogo diz-te 
 
 Funciona offline para consultar a adega e instala-se no ecrã principal, no iPhone e no Android.
 
+![Arquitetura do Enólogo](docs/img/arquitetura.pt.png)
+
+Explicação completa, com a sequência de uma análise e o percurso do tester: [Como funciona](docs/COMO-FUNCIONA.md) · [How it works](docs/HOW-IT-WORKS.md)
+
 ## Estrutura
 
 - Frontend: HTML, CSS e JavaScript vanilla, sem build. Abre-se direto no browser.

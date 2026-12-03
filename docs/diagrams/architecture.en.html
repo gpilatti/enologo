@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>How the pieces connect</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@400;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Inter', system-ui, sans-serif; background: #FAF7F2; color: #231F20; padding: 2.5rem 1rem; display: flex; justify-content: center; }
+  .frame { max-width: 1280px; width: 100%; min-width: 0; }
+  .eyebrow { font-family: 'Geist Mono', ui-monospace, monospace; font-size: 0.66rem; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: #5C5658; margin-bottom: 0.5rem; }
+  h1 { font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 600; font-size: clamp(1.6rem, 2.4vw + 0.8rem, 2.2rem); line-height: 1.15; margin-bottom: 1.25rem; }
+  .diagram-container { width: 100%; overflow-x: auto; }
+  svg { width: 100%; min-width: 1280px; display: block; }
+  @media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+</style>
+</head>
+<body>
+<div class="frame">
+  <p class="eyebrow">Architecture · Enólogo</p>
+  <h1>How the pieces connect</h1>
+  <div class="diagram-container">
+  <svg viewBox="0 64 1280 680" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="architecture-en-title architecture-en-desc">
+    <title id="architecture-en-title">How the pieces connect</title>
+    <desc id="architecture-en-desc">Enólogo architecture: the PWA on the phone keeps the cellar locally and talks only to a Cloudflare Worker, which holds the key, enforces quotas, logs costs in D1 and calls Claude with web search.</desc>
+    <defs>
+      <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#5C5658"/></marker>
+      <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#722F37"/></marker>
+      <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#7A5E2C"/></marker>
+      <marker id="arrow-open" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polyline points="0 0, 8 3, 0 6" fill="none" stroke="#5C5658" stroke-width="1.2"/></marker>
+    </defs>
+    <rect x="0" y="64" width="1280" height="680" fill="#FAF7F2"/>
+    <rect x="40" y="96" width="400" height="456" rx="8" fill="rgba(35,31,32,0.02)" stroke="rgba(35,31,32,0.12)" stroke-width="0.8"/>
+    <rect x="56" y="100" width="80" height="12" rx="2" fill="#FAF7F2"/>
+    <text x="96" y="109" fill="#6B6466" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">USER'S PHONE</text>
+    <rect x="520" y="96" width="360" height="456" rx="8" fill="rgba(35,31,32,0.02)" stroke="rgba(35,31,32,0.12)" stroke-width="0.8"/>
+    <rect x="536" y="100" width="72" height="12" rx="2" fill="#FAF7F2"/>
+    <text x="572" y="109" fill="#6B6466" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">CLOUDFLARE</text>
+    <rect x="960" y="96" width="280" height="456" rx="8" fill="rgba(35,31,32,0.02)" stroke="rgba(35,31,32,0.12)" stroke-width="0.8"/>
+    <rect x="976" y="100" width="64" height="12" rx="2" fill="#FAF7F2"/>
+    <text x="1008" y="109" fill="#6B6466" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">ANTHROPIC</text>
+    <line x1="152" y1="280" x2="152" y2="220" stroke="#5C5658" stroke-width="1.2" marker-end="url(#arrow)"/>
+    <line x1="328" y1="280" x2="328" y2="220" stroke="#5C5658" stroke-width="1.2" marker-end="url(#arrow)"/>
+    <line x1="240" y1="600" x2="240" y2="356" stroke="#7A5E2C" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+    <rect x="244" y="475" width="80" height="12" fill="#FAF7F2"/>
+    <text x="284" y="484" fill="#7A5E2C" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">STATIC FILES</text>
+    <line x1="408" y1="304" x2="548" y2="304" stroke="#7A5E2C" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+    <rect x="438" y="285" width="84" height="12" fill="#FAF7F2"/>
+    <text x="480" y="294" fill="#7A5E2C" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">PHOTO+CONTEXT</text>
+    <line x1="552" y1="332" x2="412" y2="332" stroke="#5C5658" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+    <rect x="440" y="343" width="80" height="12" fill="#FAF7F2"/>
+    <text x="480" y="352" fill="#5C5658" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">CARD VIA SSE</text>
+    <line x1="848" y1="304" x2="988" y2="304" stroke="#7A5E2C" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+    <rect x="876" y="285" width="88" height="12" fill="#FAF7F2"/>
+    <text x="920" y="294" fill="#7A5E2C" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">PROMPT + PHOTO</text>
+    <line x1="992" y1="332" x2="852" y2="332" stroke="#5C5658" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+    <rect x="886" y="343" width="68" height="12" fill="#FAF7F2"/>
+    <text x="920" y="352" fill="#5C5658" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">SSE STREAM</text>
+    <line x1="700" y1="356" x2="700" y2="444" stroke="#5C5658" stroke-width="1.2" marker-end="url(#arrow)"/>
+    <rect x="704" y="395" width="84" height="12" fill="#FAF7F2"/>
+    <text x="746" y="404" fill="#5C5658" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">COST · EVENTS</text>
+    <line x1="1100" y1="356" x2="1100" y2="444" stroke="#5C5658" stroke-width="1.2" marker-end="url(#arrow)"/>
+    <rect x="72" y="148" width="160" height="68" rx="6" fill="#FAF7F2"/>
+    <rect x="72" y="148" width="160" height="68" rx="6" fill="#FAF7F2" stroke="#231F20" stroke-width="1"/>
+    <text x="152" y="180" fill="#231F20" font-size="12" font-family="'Inter', system-ui, sans-serif" text-anchor="middle" font-weight="600">Local cellar</text>
+    <text x="152" y="196" fill="#6B6466" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">IndexedDB · cards and photos</text>
+    <rect x="248" y="148" width="160" height="68" rx="6" fill="#FAF7F2"/>
+    <rect x="248" y="148" width="160" height="68" rx="6" fill="#FAF7F2" stroke="#231F20" stroke-width="1"/>
+    <text x="328" y="180" fill="#231F20" font-size="12" font-family="'Inter', system-ui, sans-serif" text-anchor="middle" font-weight="600">Service worker</text>
+    <text x="328" y="196" fill="#6B6466" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">cache · works offline</text>
+    <rect x="72" y="280" width="336" height="76" rx="6" fill="#FAF7F2"/>
+    <rect x="72" y="280" width="336" height="76" rx="6" fill="#FAF7F2" stroke="#231F20" stroke-width="1"/>
+    <rect x="80" y="288" width="28" height="12" rx="2" fill="none" stroke="#231F20" stroke-width="0.6"/>
+    <text x="94" y="297" fill="#5C5658" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">PWA</text>
+    <text x="240" y="322" fill="#231F20" font-size="12" font-family="'Inter', system-ui, sans-serif" text-anchor="middle" font-weight="600">Enólogo PWA</text>
+    <text x="240" y="338" fill="#6B6466" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">HTML, CSS and JS, no build</text>
+    <rect x="140" y="600" width="200" height="64" rx="6" fill="#FAF7F2"/>
+    <rect x="140" y="600" width="200" height="64" rx="6" fill="#FAF7F2" stroke="#231F20" stroke-width="1"/>
+    <text x="240" y="630" fill="#231F20" font-size="12" font-family="'Inter', system-ui, sans-serif" text-anchor="middle" font-weight="600">GitHub Pages</text>
+    <text x="240" y="646" fill="#6B6466" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">gpilatti.github.io/enologo</text>
+    <rect x="552" y="280" width="296" height="76" rx="6" fill="#FAF7F2"/>
+    <rect x="552" y="280" width="296" height="76" rx="6" fill="rgba(114,47,55,0.08)" stroke="#722F37" stroke-width="1.4"/>
+    <rect x="560" y="288" width="40" height="12" rx="2" fill="none" stroke="#722F37" stroke-width="0.6"/>
+    <text x="580" y="297" fill="#722F37" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">PROXY</text>
+    <text x="700" y="322" fill="#231F20" font-size="12" font-family="'Inter', system-ui, sans-serif" text-anchor="middle" font-weight="600">enologo-api Worker</text>
+    <text x="700" y="338" fill="#6B6466" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">API key · quotas · cost</text>
+    <rect x="552" y="448" width="296" height="68" rx="6" fill="#FAF7F2"/>
+    <rect x="552" y="448" width="296" height="68" rx="6" fill="#FAF7F2" stroke="#231F20" stroke-width="1"/>
+    <text x="700" y="480" fill="#231F20" font-size="12" font-family="'Inter', system-ui, sans-serif" text-anchor="middle" font-weight="600">D1 in Europe</text>
+    <text x="700" y="496" fill="#6B6466" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">analyses · events</text>
+    <rect x="992" y="280" width="216" height="76" rx="6" fill="#FAF7F2"/>
+    <rect x="992" y="280" width="216" height="76" rx="6" fill="#FAF7F2" stroke="#231F20" stroke-width="1"/>
+    <rect x="1000" y="288" width="28" height="12" rx="2" fill="none" stroke="#231F20" stroke-width="0.6"/>
+    <text x="1014" y="297" fill="#5C5658" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">LLM</text>
+    <text x="1100" y="322" fill="#231F20" font-size="12" font-family="'Inter', system-ui, sans-serif" text-anchor="middle" font-weight="600">Claude Sonnet 5.5</text>
+    <text x="1100" y="338" fill="#6B6466" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Messages API · streaming</text>
+    <rect x="992" y="448" width="216" height="68" rx="6" fill="#FAF7F2"/>
+    <rect x="992" y="448" width="216" height="68" rx="6" fill="#FAF7F2" stroke="#231F20" stroke-width="1"/>
+    <text x="1100" y="480" fill="#231F20" font-size="12" font-family="'Inter', system-ui, sans-serif" text-anchor="middle" font-weight="600">Web search</text>
+    <text x="1100" y="496" fill="#6B6466" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">critics · vintages</text>
+    <line x1="40" y1="684" x2="1240" y2="684" stroke="rgba(35,31,32,0.12)" stroke-width="0.8"/>
+    <text x="40" y="700" fill="#5C5658" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.18em">LEGEND</text>
+    <rect x="40" y="712" width="20" height="12" rx="3" fill="rgba(114,47,55,0.08)" stroke="#722F37" stroke-width="1.2"/>
+    <text x="68" y="721" fill="#5C5658" font-size="9" font-family="'Inter', system-ui, sans-serif" text-anchor="start">Only place with the key</text>
+    <rect x="272" y="712" width="20" height="12" rx="3" fill="#FAF7F2" stroke="#231F20" stroke-width="1"/>
+    <text x="300" y="721" fill="#5C5658" font-size="9" font-family="'Inter', system-ui, sans-serif" text-anchor="start">Component</text>
+    <line x1="504" y1="718" x2="524" y2="718" stroke="#7A5E2C" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+    <text x="532" y="721" fill="#5C5658" font-size="9" font-family="'Inter', system-ui, sans-serif" text-anchor="start">HTTPS request</text>
+    <line x1="736" y1="718" x2="756" y2="718" stroke="#5C5658" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+    <text x="764" y="721" fill="#5C5658" font-size="9" font-family="'Inter', system-ui, sans-serif" text-anchor="start">Streamed response</text>
+    <rect x="968" y="712" width="20" height="12" rx="3" fill="rgba(35,31,32,0.02)" stroke="rgba(35,31,32,0.12)" stroke-width="0.8"/>
+    <text x="996" y="721" fill="#5C5658" font-size="9" font-family="'Inter', system-ui, sans-serif" text-anchor="start">Where it runs</text>
+  </svg>
+  </div>
+</div>
+</body>
+</html>
