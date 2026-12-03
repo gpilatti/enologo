@@ -8,7 +8,8 @@ O teu enólogo de bolso. Fotografa o rótulo de uma garrafa e o Enólogo diz-te 
 
 1. A foto do rótulo é comprimida no telemóvel e enviada para um pequeno proxy (Cloudflare Worker).
 2. O proxy chama o Claude (Anthropic) com pesquisa web: o modelo identifica o vinho, classifica o perfil de guarda, pesquisa críticos e relatórios de colheita e cruza tudo com as condições de guarda.
-3. A análise aparece em tempo real (pesquisas, fontes, nome do vinho) e a ficha fica guardada só no telemóvel.
+3. Um segundo modelo, no papel de enólogo-chefe, revê o rascunho: aprova, corrige, pede pesquisas dirigidas ou diz com franqueza que falta informação. É ele que define a credibilidade.
+4. A análise aparece em tempo real (pesquisas, fontes, revisão) e a ficha fica guardada só no telemóvel.
 
 Funciona offline para consultar a adega e instala-se no ecrã principal, no iPhone e no Android.
 

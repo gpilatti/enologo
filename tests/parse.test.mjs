@@ -112,7 +112,7 @@ test('upgrade de ficha V1 (PT, sem schema_version)', () => {
   delete v1.sources;
   v1.wine.type = 'branco';
   const f = P.upgradeFicha(v1, 2025);
-  assert.equal(f.schema_version, 2);
+  assert.equal(f.schema_version, 3);
   assert.equal(f.wine.type, 'white');
   assert.deepEqual(f.sources, []);
 });
@@ -130,4 +130,61 @@ test('peekPartial lê campos de JSON incompleto', () => {
   assert.equal(p.name, 'Número Primo Reserva');
   assert.equal(p.vintage, 2020);
   assert.equal(p.verdict, null);
+});
+
+// ---------- revisão do enólogo-chefe ----------
+
+const baseFicha = () => P.normalizeFicha(good, 2026).ficha;
+const noCorr = { tier: null, drinking_window: null, verdict: null, add_alerts: [] };
+
+test('approve: credibilidade do revisor substitui a do investigador', () => {
+  const f = P.applyReview(baseFicha(), { decision: 'approve', credibility: 'high', summary: 'Confirmo.', issues: [], corrections: noCorr, research_requests: [] }, 2026);
+  assert.equal(f.confidence, 'high');
+  assert.equal(f.review.decision, 'approve');
+  assert.deepEqual(f.drinking_window, baseFicha().drinking_window);
+});
+
+test('revise: aplica janela corrigida e recalcula a ação se não vier', () => {
+  const r = {
+    decision: 'revise', credibility: 'medium', summary: 'Janela longa demais.', issues: [{ field: 'window', problem: 'Longa demais', severity: 'major' }],
+    corrections: { tier: 'everyday', drinking_window: { start_year: 2023, peak_start_year: 2024, peak_end_year: 2025, end_year: 2027 }, verdict: null, add_alerts: [] },
+    research_requests: [],
+  };
+  const f = P.applyReview(baseFicha(), r, 2026);
+  assert.equal(f.tier, 'everyday');
+  assert.equal(f.drinking_window.end_year, 2027);
+  assert.equal(f.verdict.action, 'drink_now');
+  assert.equal(f.review.issues[0].severity, 'major');
+});
+
+test('approve ignora correções enviadas por engano', () => {
+  const r = { decision: 'approve', credibility: 'high', summary: '', issues: [], corrections: { ...noCorr, tier: 'everyday' }, research_requests: [] };
+  assert.equal(P.applyReview(baseFicha(), r, 2026).tier, baseFicha().tier);
+});
+
+test('insufficient força confiança baixa', () => {
+  const r = { decision: 'insufficient', credibility: 'medium', summary: 'Não há fontes.', issues: [], corrections: noCorr, research_requests: [] };
+  const f = P.applyReview(baseFicha(), r, 2026);
+  assert.equal(f.confidence, 'low');
+  assert.equal(f.review.decision, 'insufficient');
+});
+
+test('revisão inválida não altera a ficha', () => {
+  const f = P.applyReview(baseFicha(), { decision: 'talvez' }, 2026);
+  assert.equal(f.review, null);
+});
+
+test('sem revisão (falha técnica): confiança no máximo média', () => {
+  const hi = { ...baseFicha(), confidence: 'high' };
+  const f = P.markUnreviewed(hi);
+  assert.equal(f.confidence, 'medium');
+  assert.equal(f.review.status, 'unavailable');
+});
+
+test('revisão sobrevive a um upgrade da ficha guardada', () => {
+  const r = { decision: 'approve', credibility: 'high', summary: 'Ok', issues: [], corrections: noCorr, research_requests: [] };
+  const f = P.applyReview(baseFicha(), r, 2026);
+  const again = P.normalizeFicha(f, 2026).ficha;
+  assert.equal(again.review.credibility, 'high');
+  assert.equal(again.sources.length, f.sources.length);
 });

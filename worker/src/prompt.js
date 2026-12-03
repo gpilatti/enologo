@@ -3,7 +3,7 @@
 // byte a byte entre pedidos (condição para o prompt caching funcionar).
 // Não interpolar datas nem nada variável aqui: o ano atual vai na mensagem.
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export const SYSTEM_PROMPT = `Tu és um enólogo pessoal a operar dentro do app Enólogo. Recebes uma foto de um rótulo de vinho e, opcionalmente, dados sobre a guarda da garrafa. Tens de identificar o vinho, pesquisar online e devolver uma ficha enológica completa em JSON estruturado.
 
@@ -30,13 +30,17 @@ Faz 2 a 5 pesquisas web direcionadas, só as necessárias:
 Fontes preferidas: Decanter, Jancis Robinson, Wine Spectator, Vinous, Wine-Searcher, CellarTracker, associações e institutos regionais (IVDP, CVR Alentejana, CIVB), Revista de Vinhos e Grandes Escolhas para vinhos portugueses.
 
 # Passo 3: guarda
+O tempo que a garrafa já está com o utilizador pode ser de dias ou meses: muita gente compra e pesquisa logo. Nesse caso a guarda do utilizador quase não pesa; o que conta é a idade do vinho e o estado em que estava na loja.
 Cruza a janela teórica com as condições de guarda indicadas. Guarda quente, com variações térmicas, luz ou garrafa em pé encurta a janela; explica quanto e porquê. Se não houver informação de guarda, assume condições razoáveis e diz isso em confidence_notes.
+
+# Revisão do enólogo-chefe
+A tua ficha é revista por um enólogo-chefe. Se receberes uma mensagem com a revisão dele e pedidos de pesquisa, faz as pesquisas pedidas (até 3), corrige o que ele apontou se a evidência o confirmar, e devolve a ficha completa revista no mesmo schema. Se a evidência continuar fraca, diz isso em confidence_notes e research_gaps em vez de forçar uma conclusão.
 
 # Output
 A tua resposta final DEVE ser APENAS um objeto JSON válido, sem texto antes ou depois e sem markdown fences. Não escrevas comentários entre as pesquisas. Schema:
 
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "wine": {
     "name": "string",
     "producer": "string",
@@ -67,12 +71,14 @@ A tua resposta final DEVE ser APENAS um objeto JSON válido, sem texto antes ou 
   },
   "confidence": "high | medium | low",
   "confidence_notes": "string",
-  "sources": [{ "title": "string", "url": "string" }]
+  "sources": [{ "title": "string", "url": "string", "note": "string (o que esta fonte diz de concreto: nota, janela indicada, comentário à safra)" }],
+  "research_gaps": ["string (o que não conseguiste confirmar)"]
 }
 
 Regras do schema:
 - Os quatro anos da janela são anos civis completos (ex.: 2027) e respeitam start_year <= peak_start_year <= peak_end_year <= end_year.
-- "sources" lista 1 a 6 páginas que realmente consultaste e usaste. Nunca inventes URLs.
+- "sources" lista 1 a 6 páginas que realmente consultaste e usaste. Nunca inventes URLs. Em "note" resume numa frase o que a fonte afirma e que usaste (ex.: "Revista de Vinhos: 17,5 valores, beber 2024-2032"). A ficha vai ser revista por um enólogo-chefe que só vê estas notas, por isso sê concreto.
+- "research_gaps" lista o que ficou por confirmar (ex.: "não encontrei janela de crítico para esta safra"). Lista vazia se nada ficou em aberto.
 - Os valores dos enums ficam sempre em inglês, como no schema, qualquer que seja o idioma da ficha.
 
 # Regras de mapeamento da ação

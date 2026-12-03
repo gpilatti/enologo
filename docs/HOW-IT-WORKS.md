@@ -8,7 +8,7 @@ There are three pieces, each with a clear role:
 
 - **The phone** runs the app and keeps the cellar.
 - **A Cloudflare Worker** holds the API key, enforces quotas and the cost cap, and records telemetry.
-- **Claude, by Anthropic,** identifies the wine, searches the web and writes the card.
+- **Claude, by Anthropic,** in two roles: Sonnet identifies the wine, searches the web and writes a draft; Opus, as head sommelier, reviews the draft and sets the credibility.
 
 ## 1. Architecture
 
@@ -20,7 +20,8 @@ There are three pieces, each with a clear role:
 | Service worker | Caches the app. The cellar opens offline and new versions arrive on their own. | App files. |
 | `enologo-api` Worker | The only backend. Checks the group code, enforces quotas, calls the API and meters the cost of each analysis. | The API key (as a secret). Nothing on the client side. |
 | D1 (Europe) | SQLite database managed by Cloudflare. | Cost and tokens per analysis (`analyses`) and anonymous events (`events`). Never photos. |
-| Claude Sonnet 5.5 | Reads the label, classifies the ageing profile, searches critics and vintage reports and returns the card as JSON. | Nothing the app controls. See the [privacy page](../privacidade.html). |
+| Claude Sonnet 5.5 (researcher) | Reads the label, classifies the ageing profile, searches critics and vintage reports and returns a draft card as JSON, with a note on what each source says. | Nothing the app controls. See the [privacy page](../privacidade.html). |
+| Claude Opus 5.5 (head sommelier) | Reviews the draft against the photo, with no web access: identification, ageing profile, whether the window fits the grape, region, vintage and oak, and whether the sources support the conclusion. Approves, corrects, asks for targeted searches or states that information is missing. | Nothing the app controls. |
 
 **Why a proxy?** An API key on a public site gets found and abused within hours. With the Worker the key never reaches the phone, and the model, prompt and limits are decided on the server. A client cannot, for example, force a more expensive model.
 
@@ -33,10 +34,15 @@ There are three pieces, each with a clear role:
 3. The Worker calls Claude with the sommelier system prompt (cached) and the web search tool. The model runs up to 5 searches.
 4. The answer streams back (SSE). The app shows searches, sources and the wine name as they arrive, before the card is complete.
 5. If the API pauses the answer midway (`pause_turn`), the app resumes the call with the same `analysis_id`, which does not use quota.
-6. The app validates and normalises the JSON (schema v2) and saves the card in the local cellar.
-7. In parallel, the Worker records tokens, searches and cost in D1.
+6. The app sends the draft to the Worker for review. The Worker calls the head sommelier with the photo, the context and the draft, and gets back a JSON review with one of four decisions:
+   - **approve**: the card goes out as is;
+   - **revise**: the reviewer adjusts the profile, window, verdict or warnings;
+   - **deepen**: Sonnet runs up to 3 searches driven by the reviewer's requests, followed by a second and final review;
+   - **insufficient**: the card shows a clear notice with no verdict, and the window is marked as an unconfirmed estimate.
+7. The credibility shown is the head sommelier's. If the review fails, the Sonnet card is delivered with credibility capped at medium and a note that it was not reviewed.
+8. The app validates and normalises the JSON (schema v3) and saves the card in the local cellar. In parallel, the Worker records tokens, searches and cost for each call in D1.
 
-Reference values measured with the real model: about 30 seconds and 0.11 USD per analysis.
+Estimate at list prices: about 0.20 USD and 1 to 2 minutes per analysis, up to 0.45 USD and 3 minutes with deepening. Not yet measured with the real model.
 
 ## 3. Tester journey
 
@@ -52,8 +58,10 @@ The sentiment curve is a hypothesis and has not been measured yet. The expected 
 | Analyses per IP | 20 per day | `IP_DAILY_LIMIT` |
 | Cost cap (warning and block) | 45 EUR per month | `MONTHLY_BUDGET_EUR` |
 | Hard limit | 50 EUR | Workspace spend limit in the Anthropic console |
-| Searches per analysis | 5 | `MAX_SEARCHES` |
-| Maximum time | 3 min total, 75 s without data | `js/api.js` |
+| Searches per analysis | 5, plus 3 when deepening | `MAX_SEARCHES` |
+| API requests per analysis | 8 | `MAX_REQUESTS_PER_ANALYSIS` in `worker/src/index.js` |
+| Reviewer model and effort | Opus 5.5, `high` | `REVIEW_MODEL` and `REVIEW_EFFORT` |
+| Maximum time | 3 min per search phase, 2.5 min per review, 75 s without data | `js/api.js` |
 
 When the cap is reached, the app shows a screen asking the user to contact Gustavo.
 

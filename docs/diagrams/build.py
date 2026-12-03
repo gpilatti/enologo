@@ -176,12 +176,13 @@ def legend(y, items, x0=40, x1=1240, step=200):
 ARCH = {
     'pt': dict(
         eyebrow='Arquitetura · Enólogo', title='Como as peças se ligam',
-        desc='Arquitetura do Enólogo: o PWA no telemóvel guarda a adega localmente e fala só com um Cloudflare Worker, que guarda a chave, aplica quotas, regista custos em D1 e chama o Claude com pesquisa web.',
+        desc='Arquitetura do Enólogo: o PWA no telemóvel guarda a adega localmente e fala só com um Cloudflare Worker, que guarda a chave, aplica quotas, regista custos em D1, chama o Claude Sonnet com pesquisa web e pede ao Claude Opus, o enólogo-chefe, que reveja o rascunho.',
         z_phone='TELEMÓVEL DO UTILIZADOR', z_cf='CLOUDFLARE', z_an='ANTHROPIC',
         idb=('Adega local', 'IndexedDB · fichas e fotos'), sw=('Service worker', 'cache · funciona offline'),
         pwa=('PWA Enólogo', 'HTML, CSS e JS sem build'), pages=('GitHub Pages', 'gpilatti.github.io/enologo'),
         worker=('Worker enologo-api', 'chave API · quotas · custo'), d1=('D1 na Europa', 'analyses · events'),
-        claude=('Claude Sonnet 5.5', 'Messages API · streaming'), search=('Pesquisa web', 'críticos · colheitas'),
+        claude=('Claude Sonnet 5.5', 'investigador · streaming'), search=('Pesquisa web', 'críticos · colheitas'),
+        opus=('Claude Opus 5.5', 'enólogo-chefe · revisão'), l_draft='RASCUNHO', l_verdict='PARECER',
         l_files='FICHEIROS', l_req='FOTO + CONTEXTO', l_back='FICHA EM SSE', l_ask='PROMPT + FOTO', l_stream='STREAM SSE',
         l_log='CUSTO · EVENTOS',
         legend=('LEGENDA', [('focal', 'Único ponto com a chave'), ('box', 'Componente'), ('link', 'Pedido HTTPS'),
@@ -189,12 +190,13 @@ ARCH = {
     ),
     'en': dict(
         eyebrow='Architecture · Enólogo', title='How the pieces connect',
-        desc='Enólogo architecture: the PWA on the phone keeps the cellar locally and talks only to a Cloudflare Worker, which holds the key, enforces quotas, logs costs in D1 and calls Claude with web search.',
+        desc='Enólogo architecture: the PWA on the phone keeps the cellar locally and talks only to a Cloudflare Worker, which holds the key, enforces quotas, logs costs in D1, calls Claude Sonnet with web search and asks Claude Opus, the head sommelier, to review the draft.',
         z_phone="USER'S PHONE", z_cf='CLOUDFLARE', z_an='ANTHROPIC',
         idb=('Local cellar', 'IndexedDB · cards and photos'), sw=('Service worker', 'cache · works offline'),
         pwa=('Enólogo PWA', 'HTML, CSS and JS, no build'), pages=('GitHub Pages', 'gpilatti.github.io/enologo'),
         worker=('enologo-api Worker', 'API key · quotas · cost'), d1=('D1 in Europe', 'analyses · events'),
-        claude=('Claude Sonnet 5.5', 'Messages API · streaming'), search=('Web search', 'critics · vintages'),
+        claude=('Claude Sonnet 5.5', 'researcher · streaming'), search=('Web search', 'critics · vintages'),
+        opus=('Claude Opus 5.5', 'head sommelier · review'), l_draft='DRAFT', l_verdict='REVIEW',
         l_files='STATIC FILES', l_req='PHOTO+CONTEXT', l_back='CARD VIA SSE', l_ask='PROMPT + PHOTO', l_stream='SSE STREAM',
         l_log='COST · EVENTS',
         legend=('LEGEND', [('focal', 'Only place with the key'), ('box', 'Component'), ('link', 'HTTPS request'),
@@ -224,6 +226,10 @@ def architecture(t):
     b.append(line(700, 356, 700, 444))                       # Worker -> D1
     b.append(side_label(700, 404, t['l_log']))
     b.append(line(1100, 356, 1100, 444))                     # Claude -> pesquisa
+    b.append(path('M 760,280 V 176 H 988', 'link', marker='arrow-link'))   # Worker -> Opus
+    b.append(label(900, 166, t['l_draft'], C['link']))
+    b.append(path('M 992,204 H 796 V 276', 'muted', '4,3'))               # Opus -> Worker
+    b.append(label(900, 224, t['l_verdict']))
     # nós
     b.append(node(72, 148, 160, 68, *t['idb']))
     b.append(node(248, 148, 160, 68, *t['sw']))
@@ -233,6 +239,7 @@ def architecture(t):
     b.append(node(552, 448, 296, 68, *t['d1']))
     b.append(node(992, 280, 216, 76, *t['claude'], tag='LLM'))
     b.append(node(992, 448, 216, 68, *t['search']))
+    b.append(node(992, 148, 216, 68, *t['opus'], tag='LLM'))
     b.append(legend(684, t['legend'], step=232))
     return '\n'.join(b)
 
@@ -242,21 +249,23 @@ def architecture(t):
 SEQ = {
     'pt': dict(
         eyebrow='Sequência · Enólogo', title='O que acontece numa análise',
-        desc='Sequência de uma análise: o app envia a foto ao Worker, que verifica quotas em D1, chama o Claude com pesquisa web e devolve a ficha em streaming; o app guarda a ficha no telemóvel e o Worker regista o custo.',
-        actors=[('Adega local', 'IndexedDB'), ('App', 'telemóvel'), ('Worker', 'Cloudflare'), ('Claude', 'Anthropic'), ('D1', 'Cloudflare')],
-        m1='FOTO+CONTEXTO', m2='QUOTA E TETO', m3='LIMITE OK', m4='PROMPT + FOTO', self='PESQUISA WEB',
-        loop='[até 5 pesquisas]', m5='STREAM SSE', m6='FICHA EM SSE', opt='[pause_turn]', m7='RETOMA PEDIDO',
-        m8='CUSTO+TOKENS', m9='GUARDA FICHA',
+        desc='Sequência de uma análise: o app envia a foto ao Worker, que verifica quotas em D1 e chama o Claude Sonnet com pesquisa web; o rascunho volta em streaming e o app pede a revisão do Claude Opus, o enólogo-chefe, que pode pedir pesquisas dirigidas e uma segunda revisão; o app guarda a ficha revista e o Worker regista o custo.',
+        actors=[('Adega local', 'IndexedDB'), ('App', 'telemóvel'), ('Worker', 'Cloudflare'), ('Claude', 'Sonnet · Opus'), ('D1', 'Cloudflare')],
+        m1='FOTO+CONTEXTO', m2='QUOTA E TETO', m3='LIMITE OK', m4='SONNET: PROMPT+FOTO', self='PESQUISA WEB',
+        loop='[até 5 pesquisas]', m5='STREAM SSE', m6='RASCUNHO EM SSE', opt='[pause_turn]', m7='RETOMA PEDIDO',
+        r1='PEDE REVISÃO', r2='OPUS: RASCUNHO+FOTO', r3='PARECER (JSON)', opt2='[deepen]', r4='PESQUISA DIRIGIDA + 2.ª REVISÃO',
+        r5='FICHA REVISTA', m8='CUSTO+TOKENS', m9='GUARDA FICHA',
         legend=('LEGENDA', [('link', 'Pedido'), ('dashed', 'Resposta'), ('accent', 'Resultado principal'),
                             ('async', 'Registo assíncrono'), ('frame', 'Repetição ou caso opcional')]),
     ),
     'en': dict(
         eyebrow='Sequence · Enólogo', title='What happens in one analysis',
-        desc='Sequence of one analysis: the app sends the photo to the Worker, which checks quotas in D1, calls Claude with web search and streams the card back; the app stores the card on the phone and the Worker logs the cost.',
-        actors=[('Local cellar', 'IndexedDB'), ('App', 'phone'), ('Worker', 'Cloudflare'), ('Claude', 'Anthropic'), ('D1', 'Cloudflare')],
-        m1='PHOTO+CONTEXT', m2='QUOTA + BUDGET', m3='WITHIN LIMIT', m4='PROMPT + PHOTO', self='WEB SEARCH',
-        loop='[up to 5 searches]', m5='SSE STREAM', m6='CARD VIA SSE', opt='[pause_turn]', m7='RESUME CALL',
-        m8='COST+TOKENS', m9='SAVE CARD',
+        desc='Sequence of one analysis: the app sends the photo to the Worker, which checks quotas in D1 and calls Claude Sonnet with web search; the draft streams back and the app asks Claude Opus, the head sommelier, to review it, which may request targeted searches and a second review; the app stores the reviewed card and the Worker logs the cost.',
+        actors=[('Local cellar', 'IndexedDB'), ('App', 'phone'), ('Worker', 'Cloudflare'), ('Claude', 'Sonnet · Opus'), ('D1', 'Cloudflare')],
+        m1='PHOTO+CONTEXT', m2='QUOTA + BUDGET', m3='WITHIN LIMIT', m4='SONNET: PROMPT+PHOTO', self='WEB SEARCH',
+        loop='[up to 5 searches]', m5='SSE STREAM', m6='DRAFT VIA SSE', opt='[pause_turn]', m7='RESUME CALL',
+        r1='ASK FOR REVIEW', r2='OPUS: DRAFT+PHOTO', r3='REVIEW (JSON)', opt2='[deepen]', r4='TARGETED SEARCH + 2ND REVIEW',
+        r5='REVIEWED CARD', m8='COST+TOKENS', m9='SAVE CARD',
         legend=('LEGEND', [('link', 'Request'), ('dashed', 'Response'), ('accent', 'Main result'),
                            ('async', 'Async logging'), ('frame', 'Loop or optional case')]),
     ),
@@ -266,7 +275,7 @@ SEQ = {
 def sequence(t):
     X = [140, 380, 640, 900, 1140]
     b = []
-    top, bottom = 112, 636
+    top, bottom = 112, 852
     # fragmentos (atrás de tudo)
     def frame(x, y, w, h, op, guard):
         tw = 44
@@ -278,17 +287,19 @@ def sequence(t):
         ])
     b.append(frame(852, 296, 216, 88, 'LOOP', t['loop']))
     b.append(frame(340, 428, 340, 64, 'OPT', t['opt']))
+    b.append(frame(340, 668, 600, 56, 'OPT', t['opt2']))
     # lifelines
     for x in X:
         b.append(f'    <line x1="{x}" y1="{top}" x2="{x}" y2="{bottom}" stroke="rgba(35,31,32,0.20)" stroke-width="1" stroke-dasharray="3,3"/>')
     # barras de ativação
     def act(x, y1, y2):
         return f'    <rect x="{x - 4}" y="{y1}" width="8" height="{y2 - y1}" fill="rgba(35,31,32,0.06)" stroke="{C["muted"]}" stroke-width="0.8"/>'
-    b.append(act(X[1], 152, 612))
-    b.append(act(X[2], 160, 572))
+    b.append(act(X[1], 152, 836))
+    b.append(act(X[2], 160, 796))
     b.append(act(X[3], 268, 408))
+    b.append(act(X[3], 604, 640))
     b.append(act(X[4], 196, 232))
-    b.append(act(X[4], 556, 576))
+    b.append(act(X[4], 780, 800))
     # mensagens (y cresce para baixo)
     def msg(i, j, y, s, color='muted', dash=None, marker='arrow'):
         x1, x2 = X[i], X[j]
@@ -304,14 +315,19 @@ def sequence(t):
     b.append(text(952, 348, t['self'], 8, C['muted'], MONO, 'start', ls='0.06em'))
     b.append(msg(3, 2, 408, t['m5'], dash='4,3'))
     b.append(msg(1, 2, 472, t['m7']))
-    b.append(msg(2, 1, 524, t['m6'], 'accent', marker='arrow-accent'))
-    b.append(msg(2, 4, 564, t['m8'], dash='4,3', marker='arrow-open'))
-    b.append(msg(1, 0, 600, t['m9']))
+    b.append(msg(2, 1, 524, t['m6'], dash='4,3'))
+    b.append(msg(1, 2, 568, t['r1'], 'link', marker='arrow-link'))
+    b.append(msg(2, 3, 604, t['r2'], 'link', marker='arrow-link'))
+    b.append(msg(3, 2, 640, t['r3'], dash='4,3'))
+    b.append(msg(1, 3, 708, t['r4']))
+    b.append(msg(2, 1, 756, t['r5'], 'accent', marker='arrow-accent'))
+    b.append(msg(2, 4, 790, t['m8'], dash='4,3', marker='arrow-open'))
+    b.append(msg(1, 0, 828, t['m9']))
     # atores
     for x, (n, s) in zip(X, t['actors']):
         focal = n == 'Worker'
         b.append(node(x - 88, 48, 176, 60, n, s, focal=focal))
-    b.append(legend(656, t['legend'], step=232))
+    b.append(legend(876, t['legend'], step=232))
     return '\n'.join(b)
 
 
@@ -324,7 +340,7 @@ JOUR = {
         stages=['Recebe o link', 'Instala', 'Fotografa', 'Espera a análise', 'Lê a ficha'],
         levels=['ALTO', 'NEUTRO', 'BAIXO'], rows=['AÇÕES', 'ONDE', 'EVENTOS'],
         actions=['Toca no link no grupo', 'Abre no browser certo', 'Foto do rótulo e guarda', 'Vê pesquisas e fontes', 'Janela, veredicto, avaliação'],
-        touch=['WhatsApp', 'ecrã de instalação', 'câmara · formulário', 'progresso ao vivo · ~30 s', 'ficha'],
+        touch=['WhatsApp', 'ecrã de instalação', 'câmara · formulário', 'progresso ao vivo · 1 a 3 min', 'ficha'],
         events=['app_open', 'install_prompt', 'analysis_started', 'analysis_succeeded', 'feedback'],
         pains=['BROWSER DO WHATSAPP', 'ANDROID: ABRIR PELO ÍCONE'],
         legend=('LEGENDA', [('curve', 'Sentimento'), ('trough', 'Ponto mais baixo'), ('pain', 'Atrito conhecido')]),
@@ -336,7 +352,7 @@ JOUR = {
         stages=['Gets the link', 'Installs', 'Takes the photo', 'Waits', 'Reads the card'],
         levels=['HIGH', 'NEUTRAL', 'LOW'], rows=['ACTIONS', 'WHERE', 'EVENTS'],
         actions=['Taps the link in the group', 'Opens the right browser', 'Label photo, storage', 'Sees searches, sources', 'Window, verdict, rating'],
-        touch=['WhatsApp', 'install screen', 'camera · form', 'live progress · ~30 s', 'card'],
+        touch=['WhatsApp', 'install screen', 'camera · form', 'live progress · 1 to 3 min', 'card'],
         events=['app_open', 'install_prompt', 'analysis_started', 'analysis_succeeded', 'feedback'],
         pains=['WHATSAPP BROWSER', 'ANDROID: OPEN FROM ICON'],
         legend=('LEGEND', [('curve', 'Sentiment'), ('trough', 'Lowest point'), ('pain', 'Known friction')]),
@@ -381,7 +397,7 @@ def journey(t):
 def main():
     specs = [
         ('arquitetura', 'architecture', ARCH, architecture, 1280, 680, 64),
-        ('analise', 'analysis', SEQ, sequence, 1280, 680, 24),
+        ('analise', 'analysis', SEQ, sequence, 1280, 900, 24),
         ('percurso', 'journey', JOUR, journey, 1200, 528, 16),
     ]
     for pt_name, en_name, data, fn, w, h, y0 in specs:

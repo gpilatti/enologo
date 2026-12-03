@@ -6,6 +6,7 @@
   var CFG = root.ENOLOGO_CONFIG;
   var ANALYSIS_TIMEOUT_MS = 180000; // 3 minutos sem terminar = timeout
   var IDLE_TIMEOUT_MS = 75000; // sem bytes durante 75 s = ligação morta
+  var REVIEW_TIMEOUT_MS = 150000;
 
   function uuid() {
     if (root.crypto && crypto.randomUUID) return crypto.randomUUID();
@@ -216,11 +217,11 @@
     });
   }
 
-  function postAnalyze(analysisId, messages, lang, signal) {
-    return fetch(base() + '/analyze', {
+  function postJSON(path, analysisId, body, signal) {
+    return fetch(base() + path, {
       method: 'POST',
       headers: headers({ 'content-type': 'application/json', 'x-analysis-id': analysisId }),
-      body: JSON.stringify({ messages: messages, lang: lang }),
+      body: JSON.stringify(body),
       signal: signal,
     }).catch(function (err) {
       if (signal && signal.aborted) throw ApiError('aborted');
@@ -228,8 +229,10 @@
     });
   }
 
-  // Corre uma análise completa. cb: onStage, onSearch, onSources, onText.
-  // Devolve { text, stopReason, model, searches }.
+  // Corre a pesquisa (phase "research") ou o aprofundamento pedido pelo
+  // enólogo-chefe (phase "deepen", com opts.priorBlocks, opts.requests e
+  // opts.issues). cb: onStage, onSearch, onSources, onText.
+  // Devolve { text, lastText, blocks, stopReason, model, searches }.
   function analyze(opts, cb) {
     cb = cb || {};
     var controller = new AbortController();
@@ -256,10 +259,25 @@
       },
     });
 
+    var deepen = opts.phase === 'deepen';
+
     function attempt(retry) {
-      var messages = [userMsg];
-      if (assistantSoFar.length) messages.push({ role: 'assistant', content: assistantSoFar });
-      return postAnalyze(opts.analysisId, messages, opts.lang, controller.signal).then(function (res) {
+      var body;
+      if (deepen) {
+        body = {
+          phase: 'deepen',
+          lang: opts.lang,
+          messages: [userMsg, { role: 'assistant', content: opts.priorBlocks }],
+          requests: opts.requests,
+          issues: opts.issues || [],
+          continuation: assistantSoFar.length ? assistantSoFar : null,
+        };
+      } else {
+        var messages = [userMsg];
+        if (assistantSoFar.length) messages.push({ role: 'assistant', content: assistantSoFar });
+        body = { messages: messages, lang: opts.lang };
+      }
+      return postJSON('/analyze', opts.analysisId, body, controller.signal).then(function (res) {
         if (!res.ok) {
           return errorFromResponse(res).then(function (err) {
             // Uma nova tentativa automática para sobrecarga, com espera.
@@ -284,6 +302,7 @@
             // O JSON pode vir partido em vários blocos de texto (citações).
             text: texts.join(''),
             lastText: texts[texts.length - 1] || '',
+            blocks: all,
             stopReason: acc.stopReason,
             model: acc.model,
             searches: searches,
@@ -302,7 +321,41 @@
     );
   }
 
+  // Revisão do enólogo-chefe. A resposta vem em JSON estruturado (o Worker
+  // pede output_config.format), em streaming. Devolve { text, stopReason, model }.
+  function review(opts, cb) {
+    cb = cb || {};
+    var controller = new AbortController();
+    var overall = setTimeout(function () { controller.abort('timeout'); }, REVIEW_TIMEOUT_MS);
+    if (opts.signal) opts.signal.addEventListener('abort', function () { controller.abort(); });
+    var body = {
+      lang: opts.lang,
+      image: { media_type: 'image/jpeg', data: opts.imageBase64 },
+      context: opts.context,
+      draft: opts.draft,
+    };
+    return postJSON('/review', opts.analysisId, body, controller.signal)
+      .then(function (res) {
+        if (!res.ok) return errorFromResponse(res).then(function (e) { throw e; });
+        var acc = newAccumulator();
+        // onText não é passado: o JSON da revisão não é para mostrar a meio.
+        return readStream(res, acc, { onStage: cb.onStage }, controller.signal).then(function () {
+          var text = acc.blocks.filter(function (b) { return b && b.type === 'text'; }).map(function (b) { return b.text || ''; }).join('');
+          return { text: text, stopReason: acc.stopReason, model: acc.model };
+        });
+      })
+      .then(
+        function (r) { clearTimeout(overall); return r; },
+        function (e) {
+          clearTimeout(overall);
+          if (e && e.code === 'aborted' && controller.signal.reason === 'timeout') throw ApiError('timeout');
+          throw e;
+        },
+      );
+  }
+
   root.EnologoAPI = {
+    review: review,
     base: base,
     headers: headers,
     deviceId: deviceId,
