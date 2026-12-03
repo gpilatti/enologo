@@ -12,12 +12,26 @@
   root.addEventListener('beforeinstallprompt', function (e) {
     e.preventDefault();
     deferredPrompt = e;
+    // Se o browser volta a oferecer a instalação, o app foi desinstalado.
+    try { localStorage.removeItem('enologo_installed'); } catch (err) {}
     root.dispatchEvent(new Event('enologo:installable'));
   });
   root.addEventListener('appinstalled', function () {
     deferredPrompt = null;
+    markInstalled();
+    root.dispatchEvent(new Event('enologo:installed'));
     root.Telemetry && Telemetry.track('app_installed', { variant: 'android' });
   });
+
+  // O browser não consegue abrir o app instalado por si. Guardamos que a
+  // instalação foi feita para, no browser, mostrar "abre pelo ícone" em vez
+  // de continuar a experiência web.
+  function markInstalled() {
+    try { localStorage.setItem('enologo_installed', '1'); } catch (e) {}
+  }
+  function wasInstalled() {
+    try { return localStorage.getItem('enologo_installed') === '1'; } catch (e) { return false; }
+  }
 
   function ua() { return navigator.userAgent || ''; }
 
@@ -59,6 +73,7 @@
     deferredPrompt.prompt();
     return deferredPrompt.userChoice.then(function (choice) {
       deferredPrompt = null;
+      if (choice && choice.outcome === 'accepted') markInstalled();
       return choice && choice.outcome;
     });
   }
@@ -69,6 +84,7 @@
     isStandalone: isStandalone,
     isIOS: isIOS,
     iosNonSafari: iosNonSafari,
+    wasInstalled: wasInstalled,
     canPrompt: function () { return !!deferredPrompt; },
     promptInstall: promptInstall,
   };

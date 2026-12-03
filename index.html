@@ -28,8 +28,8 @@
   <section class="screen" id="install">
     <div class="install-wrap">
       <div class="logo small"><span>E</span></div>
-      <h1 data-i18n="install_title"></h1>
-      <p class="sub" data-i18n="install_sub"></p>
+      <h1 id="installTitle" data-i18n="install_title"></h1>
+      <p class="sub" id="installSub" data-i18n="install_sub"></p>
 
       <div class="install-variant" data-variant="ios">
         <ol class="install-steps">
@@ -44,6 +44,10 @@
       <div class="install-variant" data-variant="android">
         <button class="primary" id="androidInstallBtn" data-i18n="android_button"></button>
         <p class="hint" id="androidManual" data-i18n="android_manual"></p>
+        <div class="install-done" id="androidDone" hidden>
+          <div class="done-check" aria-hidden="true">✓</div>
+          <p class="hint" data-i18n="android_done_hint"></p>
+        </div>
       </div>
 
       <div class="install-variant" data-variant="inapp">
