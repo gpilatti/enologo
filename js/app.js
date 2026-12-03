@@ -125,25 +125,38 @@
 
   // ---------- instalação ----------
 
-  function showInstall(variant) {
+  function showInstall(variant, silent) {
     document.querySelectorAll('.install-variant').forEach(function (el) {
       el.hidden = el.getAttribute('data-variant') !== variant;
     });
     if (variant === 'android') {
       var update = function () {
-        $('androidInstallBtn').hidden = !Install.canPrompt();
-        $('androidManual').hidden = Install.canPrompt();
+        var done = Install.wasInstalled() && !Install.canPrompt();
+        $('androidInstallBtn').hidden = done || !Install.canPrompt();
+        $('androidManual').hidden = done || Install.canPrompt();
+        $('androidDone').hidden = !done;
+        setInstallHeading(done);
       };
       update();
       window.addEventListener('enologo:installable', update);
+      window.addEventListener('enologo:installed', update);
+    } else {
+      setInstallHeading(false);
     }
     if (variant === 'inapp') {
       var ios = Install.isIOS();
       $('inappBody').textContent = t('inapp_body', { browser: ios ? 'Safari' : 'Chrome' });
       $('inappHow').innerHTML = t(ios ? 'inapp_how_ios' : 'inapp_how_android');
     }
-    Telemetry.track('install_screen_shown', { variant: variant });
+    if (!silent) Telemetry.track('install_screen_shown', { variant: variant });
     goTo('install');
+  }
+
+  function setInstallHeading(installed) {
+    $('installTitle').setAttribute('data-i18n', installed ? 'installed_title' : 'install_title');
+    $('installSub').setAttribute('data-i18n', installed ? 'installed_sub' : 'install_sub');
+    $('installTitle').innerHTML = t($('installTitle').getAttribute('data-i18n'));
+    $('installSub').innerHTML = t($('installSub').getAttribute('data-i18n'));
   }
 
   function afterInstallScreen() {
@@ -753,7 +766,8 @@
     $('androidInstallBtn').addEventListener('click', function () {
       Install.promptInstall().then(function (outcome) {
         Telemetry.track('install_prompt', { outcome: outcome });
-        if (outcome === 'accepted') afterInstallScreen();
+        // Não seguimos para o onboarding no browser: o utilizador deve abrir o app.
+        if (outcome === 'accepted') showInstall('android', true);
       });
     });
     $('copyLinkBtn').addEventListener('click', function () {
