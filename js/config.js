@@ -3,7 +3,7 @@
 window.ENOLOGO_CONFIG = {
   APP_VERSION: '2.0.0',
   // URL do Cloudflare Worker (sem barra final). Ver docs/DEPLOY.md.
-  API_BASE: 'https://enologo-api.REPLACE_WITH_SUBDOMAIN.workers.dev',
+  API_BASE: 'https://enologo-api.gpilatti.workers.dev',
   // Código de grupo por omissão. O link partilhado pode trazer outro (?c=XXXX),
   // que tem prioridade. Não é um segredo: é um interruptor para cortar acesso.
   GROUP_CODE: 'VINHO26',

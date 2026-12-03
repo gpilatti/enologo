@@ -1,6 +1,7 @@
 name = "enologo-api"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
+account_id = "b982e544937b4a0391a2acdab187131c"
 
 # Variáveis não secretas. A chave Anthropic NÃO vai aqui:
 #   npx wrangler secret put ANTHROPIC_API_KEY
@@ -22,4 +23,4 @@ ALLOWED_ORIGINS = "https://gpilatti.github.io,http://localhost:8080,http://127.0
 binding = "DB"
 database_name = "enologo"
 # Preencher com o ID devolvido por: npx wrangler d1 create enologo
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "0e39c6ed-1612-43c4-9c15-1e6fb853553c"
