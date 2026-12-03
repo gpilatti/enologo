@@ -1,7 +1,7 @@
 // Configuração do app. Único ficheiro a mexer para apontar para outro Worker
 // ou rodar o código de grupo.
 window.ENOLOGO_CONFIG = {
-  APP_VERSION: '2.0.0',
+  APP_VERSION: '2.0.1',
   // URL do Cloudflare Worker (sem barra final). Ver docs/DEPLOY.md.
   API_BASE: 'https://enologo-api.gpilatti.workers.dev',
   // Código de grupo por omissão. O link partilhado pode trazer outro (?c=XXXX),

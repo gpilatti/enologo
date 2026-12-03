@@ -78,6 +78,20 @@
     });
   }
 
+  // Só considera código que chama web_search. Devolve as strings literais
+  // que parecem frases de pesquisa (pelo menos duas palavras com letras).
+  function queriesFromCode(code) {
+    if (!/web_search/.test(code)) return [];
+    var out = [];
+    var re = /"((?:[^"\\\n]|\\.){6,140})"|'((?:[^'\\\n]|\\.){6,140})'/g;
+    var m;
+    while ((m = re.exec(code))) {
+      var s = (m[1] || m[2] || '').trim();
+      if (/[A-Za-zÀ-ÿ]{2,}\s+[A-Za-zÀ-ÿ0-9]{2,}/.test(s) && !/[{}()=\[\]]|\\n|^query$/.test(s) && out.indexOf(s) < 0) out.push(s);
+    }
+    return out.slice(0, 8);
+  }
+
   // ---------- SSE ----------
 
   // Reconstrói os content blocks a partir dos eventos, para poder (a) ler o
@@ -128,6 +142,11 @@
         if (bb && acc.partial[ev.index] != null) {
           try { bb.input = acc.partial[ev.index] ? JSON.parse(acc.partial[ev.index]) : {}; } catch (e) { bb.input = {}; }
           delete acc.partial[ev.index];
+          // Com a pesquisa dinâmica (web_search_20260209), o modelo chama a
+          // pesquisa dentro de código Python; tiramos as queries do código.
+          if (bb.type === 'server_tool_use' && bb.name === 'code_execution' && bb.input && bb.input.code) {
+            queriesFromCode(bb.input.code).forEach(function (q) { cb.onSearch && cb.onSearch(q); });
+          }
           if (bb.type === 'server_tool_use' && bb.name === 'web_search' && bb.input && bb.input.query) {
             cb.onSearch && cb.onSearch(bb.input.query);
           }
@@ -226,8 +245,15 @@
     };
     var assistantSoFar = [];
     var searches = 0;
+    var seen = {};
     var wrappedCb = Object.assign({}, cb, {
-      onSearch: function (q) { searches++; cb.onSearch && cb.onSearch(q); },
+      onSearch: function (q) {
+        var k = String(q).toLowerCase();
+        if (seen[k]) return;
+        seen[k] = true;
+        searches++;
+        cb.onSearch && cb.onSearch(q);
+      },
     });
 
     function attempt(retry) {
