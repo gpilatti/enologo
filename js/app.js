@@ -13,6 +13,7 @@
     currentId: null,
     photo: null, // { dataUrl, base64, thumb }
     storage: null,
+    held: null,
     quota: null,
     budget: null,
     running: null, // { id, controller }
@@ -302,8 +303,10 @@
   function resetForm() {
     resetPhoto();
     state.storage = null;
-    document.querySelectorAll('#storageChips .chip').forEach(function (c) { c.classList.remove('selected'); });
+    state.held = null;
+    document.querySelectorAll('#storageChips .chip, #heldChips .chip').forEach(function (c) { c.classList.remove('selected'); });
     $('durationInput').value = '';
+    $('heldYearsRow').hidden = true;
     $('notesInput').value = '';
   }
 
@@ -318,10 +321,28 @@
   function buildUserText(ctx, lang) {
     var lines = ['Analisa esta garrafa.', 'Ano atual: ' + nowYear() + '.', 'Idioma da ficha: ' + lang + '.'];
     if (ctx && ctx.storage && STORAGE_TEXT[ctx.storage]) lines.push('Guarda: ' + STORAGE_TEXT[ctx.storage]);
-    if (ctx && ctx.duration) lines.push('Tempo na guarda: ' + ctx.duration + ' anos');
+    var held = heldText(ctx);
+    if (held) lines.push('Tempo com o utilizador: ' + held);
     if (ctx && ctx.notes) lines.push('Notas do utilizador: ' + ctx.notes);
-    if (!ctx || (!ctx.storage && !ctx.duration && !ctx.notes)) lines.push('Sem dados adicionais sobre a guarda.');
+    if (!ctx || (!ctx.storage && !held && !ctx.notes)) lines.push('Sem dados adicionais sobre a guarda.');
     return lines.join('\n');
+  }
+
+  // ctx.held vem dos chips; ctx.duration (anos) é o campo antigo e o de "+3 anos".
+  var HELD_TEXT = {
+    days: 'comprada há poucos dias; a guarda do utilizador ainda não teve efeito.',
+    lt6m: 'menos de 6 meses.',
+    '6to12m': '6 a 12 meses.',
+    '1to3y': '1 a 3 anos.',
+    gt3y: 'mais de 3 anos.',
+  };
+  function heldText(ctx) {
+    if (!ctx) return '';
+    var yrs = Number(ctx.duration);
+    if (ctx.held === 'gt3y' && yrs >= 3) return 'cerca de ' + yrs + ' anos.';
+    if (ctx.held && HELD_TEXT[ctx.held]) return HELD_TEXT[ctx.held];
+    if (yrs > 0) return yrs + ' anos.';
+    return '';
   }
 
   function startNewAnalysis() {
@@ -332,7 +353,8 @@
 
     var ctx = {
       storage: state.storage || null,
-      duration: $('durationInput').value || null,
+      held: state.held || null,
+      duration: state.held === 'gt3y' ? $('durationInput').value || null : null,
       notes: $('notesInput').value.trim() || null,
     };
     var id = EnologoAPI.uuid();
@@ -378,7 +400,10 @@
     $('anSources').hidden = true;
     $('anSources').innerHTML = '';
     $('anPeek').hidden = true;
-    ['stIdentify', 'stSearch', 'stWrite'].forEach(function (s) { $(s).className = 'stage'; });
+    ['stIdentify', 'stSearch', 'stWrite', 'stReview'].forEach(function (s) { $(s).className = 'stage'; });
+    $('anReviewNote').textContent = '';
+    $('anDeepenQueries').innerHTML = '';
+    $('anDeepenQueries').hidden = true;
     $('stIdentify').className = 'stage active';
     $('anElapsed').textContent = t('elapsed', { s: 0 });
     var timer = setInterval(function () {
@@ -388,62 +413,141 @@
 
     var seenHosts = {};
     var stage = 'identify';
-    function setStage(s) {
-      var order = ['identify', 'search', 'write'];
-      if (order.indexOf(s) <= order.indexOf(stage)) return;
-      stage = s;
-      $('stIdentify').className = 'stage done';
-      $('stSearch').className = 'stage ' + (s === 'search' ? 'active' : 'done');
-      if (s === 'write') $('stWrite').className = 'stage active';
+    var ORDER = ['identify', 'search', 'write', 'review'];
+    var IDS = { identify: 'stIdentify', search: 'stSearch', write: 'stWrite', review: 'stReview' };
+    function setStage(st) {
+      if (ORDER.indexOf(st) <= ORDER.indexOf(stage)) return;
+      stage = st;
+      ORDER.forEach(function (k, i) {
+        var idx = ORDER.indexOf(st);
+        $(IDS[k]).className = 'stage' + (i < idx ? ' done' : i === idx ? ' active' : '');
+      });
+    }
+    function reviewNote(text) { $('anReviewNote').textContent = text; }
+
+    Telemetry.track('analysis_started', { retry: isRetry ? 1 : 0, lang: lang, has_context: bottle.context && (bottle.context.storage || bottle.context.held || bottle.context.duration) ? 1 : 0, held: (bottle.context && bottle.context.held) || null });
+
+    var userText = buildUserText(bottle.context, lang);
+    var searchCb = {
+      onStage: function (st) { if (st === 'search') setStage('search'); },
+      onSearch: function (q) {
+        setStage('search');
+        var li = document.createElement('li');
+        li.textContent = q;
+        $('anQueries').appendChild(li);
+      },
+      onSources: function (list) {
+        var added = 0;
+        list.forEach(function (r) {
+          var h = Ficha.hostOf(r.url);
+          if (seenHosts[h]) return;
+          seenHosts[h] = 1;
+          added++;
+        });
+        if (added) {
+          $('anSources').hidden = false;
+          $('anSources').innerHTML = '<span class="k">' + esc(t('sources_seen')) + '</span> ' +
+            Object.keys(seenHosts).slice(0, 12).map(function (h) { return '<span class="src-chip">' + esc(h) + '</span>'; }).join('');
+        }
+      },
+      onText: function (text) {
+        if (text.indexOf('{') < 0) return;
+        setStage('write');
+        var p = EnologoParse.peekPartial(text);
+        if (p.name) {
+          $('anPeek').hidden = false;
+          $('peekName').textContent = p.name;
+          $('peekMeta').textContent = [p.producer, p.vintage].filter(Boolean).join(' · ');
+          $('peekVerdict').textContent = p.verdict || '';
+        }
+      },
+    };
+
+    // Durante o aprofundamento as pesquisas aparecem dentro da etapa da revisão.
+    var deepenCb = {
+      onSearch: function (q) {
+        $('anDeepenQueries').hidden = false;
+        var li = document.createElement('li');
+        li.textContent = q;
+        $('anDeepenQueries').appendChild(li);
+      },
+      onSources: searchCb.onSources,
+    };
+
+    var metrics = { searches: 0, model: null, draftConfidence: null, rounds: 0, decision: null, reviewError: null };
+
+    function parseDraft(r) {
+      if (r.stopReason === 'refusal') throw Object.assign(new Error('refusal'), { code: 'refusal' });
+      var raw = EnologoParse.extractJson(r.text) || EnologoParse.extractJson(r.lastText);
+      if (!raw) throw Object.assign(new Error('parse'), { code: 'parse', info: { detail: (r.text || '').slice(0, 200) } });
+      return EnologoParse.normalizeFicha(raw, nowYear());
     }
 
-    Telemetry.track('analysis_started', { retry: isRetry ? 1 : 0, lang: lang, has_context: bottle.context && (bottle.context.storage || bottle.context.duration) ? 1 : 0 });
+    function askReview(draft, round) {
+      setStage('review');
+      reviewNote(round === 1 ? t('review_checking') : t('review_second'));
+      return EnologoAPI.review({
+        analysisId: analysisId, imageBase64: base64, context: userText, draft: draft, lang: lang, signal: controller.signal,
+      }).then(function (rv) {
+        if (rv.stopReason === 'refusal') throw Object.assign(new Error('refusal'), { code: 'review_refusal' });
+        var raw = EnologoParse.extractJson(rv.text);
+        var review = EnologoParse.normalizeReview(raw);
+        if (!review) throw Object.assign(new Error('review_parse'), { code: 'review_parse' });
+        review.rounds = round;
+        metrics.rounds = round;
+        metrics.decision = review.decision;
+        return review;
+      });
+    }
 
-    EnologoAPI.analyze(
-      { analysisId: analysisId, imageBase64: base64, userText: buildUserText(bottle.context, lang), lang: lang, signal: controller.signal },
-      {
-        onStage: function (s) { if (s === 'search') setStage('search'); },
-        onSearch: function (q) {
-          setStage('search');
-          var li = document.createElement('li');
-          li.textContent = q;
-          $('anQueries').appendChild(li);
-        },
-        onSources: function (list) {
-          var added = 0;
-          list.forEach(function (r) {
-            var h = Ficha.hostOf(r.url);
-            if (seenHosts[h]) return;
-            seenHosts[h] = 1;
-            added++;
-          });
-          if (added) {
-            $('anSources').hidden = false;
-            $('anSources').innerHTML = '<span class="k">' + esc(t('sources_seen')) + '</span> ' +
-              Object.keys(seenHosts).slice(0, 12).map(function (h) { return '<span class="src-chip">' + esc(h) + '</span>'; }).join('');
-          }
-        },
-        onText: function (text) {
-          if (text.indexOf('{') < 0) return;
-          setStage('write');
-          var p = EnologoParse.peekPartial(text);
-          if (p.name) {
-            $('anPeek').hidden = false;
-            $('peekName').textContent = p.name;
-            $('peekMeta').textContent = [p.producer, p.vintage].filter(Boolean).join(' · ');
-            $('peekVerdict').textContent = p.verdict || '';
-          }
-        },
-      },
-    )
+    // research -> revisão -> (aprofundar -> revisão final) -> ficha
+    var research;
+    EnologoAPI.analyze({ analysisId: analysisId, imageBase64: base64, userText: userText, lang: lang, signal: controller.signal }, searchCb)
       .then(function (r) {
+        research = r;
+        metrics.searches = r.searches;
+        metrics.model = r.model;
+        var draft = parseDraft(r);
+        metrics.draftConfidence = draft.ficha.confidence;
+        return askReview(draft.ficha, 1)
+          .then(function (review) {
+            if (review.decision !== 'deepen' || !review.research_requests.length) {
+              return { res: draft, ficha: EnologoParse.applyReview(draft.ficha, review, nowYear()) };
+            }
+            // O enólogo-chefe pediu mais evidência: uma ronda de pesquisa dirigida.
+            reviewNote(t('review_deepen'));
+            return EnologoAPI.analyze({
+              analysisId: analysisId, imageBase64: base64, userText: userText, lang: lang, signal: controller.signal,
+              phase: 'deepen', priorBlocks: research.blocks, requests: review.research_requests,
+              issues: review.issues.map(function (i) { return i.problem; }),
+            }, deepenCb)
+              .then(function (r2) {
+                metrics.searches += r2.searches;
+                var draft2 = parseDraft(r2);
+                return askReview(draft2.ficha, 2).then(function (review2) {
+                  // Na ronda final "deepen" já não é opção: trata-se como falta de informação.
+                  if (review2.decision === 'deepen') review2.decision = 'insufficient';
+                  return { res: draft2, ficha: EnologoParse.applyReview(draft2.ficha, review2, nowYear()) };
+                });
+              }, function (e) {
+                // Se o aprofundamento falhar, fica a primeira versão com o aviso do revisor.
+                if (e && e.code === 'aborted') throw e;
+                metrics.reviewError = (e && e.code) || 'deepen_failed';
+                review.decision = 'insufficient';
+                return { res: draft, ficha: EnologoParse.applyReview(draft.ficha, review, nowYear()) };
+              });
+          }, function (e) {
+            // Sem revisão (erro técnico): mostra-se o rascunho, marcado como não revisto.
+            if (e && e.code === 'aborted') throw e;
+            metrics.reviewError = (e && e.code) || 'review_failed';
+            return { res: draft, ficha: EnologoParse.markUnreviewed(draft.ficha) };
+          });
+      })
+      .then(function (out) {
         state.running = null;
-        if (r.stopReason === 'refusal') throw Object.assign(new Error('refusal'), { code: 'refusal' });
-        var raw = EnologoParse.extractJson(r.text) || EnologoParse.extractJson(r.lastText);
-        if (!raw) throw Object.assign(new Error('parse'), { code: 'parse', info: { detail: (r.text || '').slice(0, 200) } });
-        var res = EnologoParse.normalizeFicha(raw, nowYear());
-        bottle.ficha = res.ficha;
-        bottle.warnings = res.warnings;
+        var ficha = out.ficha;
+        bottle.ficha = ficha;
+        bottle.warnings = out.res.warnings;
         bottle.status = bottle.status === 'drunk' ? 'drunk' : 'in_cellar';
         bottle.error = null;
         bottle.analyzed_at = new Date().toISOString();
@@ -452,20 +556,24 @@
         return Store.putBottle(bottle).then(function () {
           Telemetry.track('analysis_succeeded', {
             latency_ms: Date.now() - started,
-            searches: r.searches,
-            wine: res.ficha.wine.name,
-            producer: res.ficha.wine.producer,
-            vintage: res.ficha.wine.vintage,
-            tier: res.ficha.tier,
-            confidence: res.ficha.confidence,
-            action: res.ficha.verdict.action,
-            warnings: res.warnings.join(',') || null,
+            searches: metrics.searches,
+            wine: ficha.wine.name,
+            producer: ficha.wine.producer,
+            vintage: ficha.wine.vintage,
+            tier: ficha.tier,
+            confidence: ficha.confidence,
+            draft_confidence: metrics.draftConfidence,
+            review_decision: metrics.decision,
+            review_rounds: metrics.rounds,
+            review_error: metrics.reviewError,
+            action: ficha.verdict.action,
+            warnings: out.res.warnings.join(',') || null,
             retry: isRetry ? 1 : 0,
-            model: r.model,
+            model: metrics.model,
           });
           if (state.quota && !isRetry) state.quota.remaining = Math.max(0, state.quota.remaining - 1);
           if (root.currentScreen === 'analyzing') openFicha(bottle.id);
-          else toast('✓ ' + res.ficha.wine.name);
+          else toast('✓ ' + ficha.wine.name);
         });
       })
       .catch(function (e) {
@@ -476,7 +584,7 @@
           bottle.status = bottle.ficha ? bottle.status : 'failed';
           bottle.error = 'aborted';
           Store.putBottle(bottle);
-          Telemetry.track('analysis_cancelled', { elapsed_ms: Date.now() - started });
+          Telemetry.track('analysis_cancelled', { elapsed_ms: Date.now() - started, stage: stage });
           return;
         }
         if (!bottle.ficha) bottle.status = 'failed';
@@ -743,6 +851,17 @@
         // Tocar de novo no chip selecionado desseleciona.
         if (!already) el.classList.add('selected');
         state.storage = already ? null : v || null;
+      }
+
+      el = e.target.closest('#heldChips .chip');
+      if (el) {
+        var hv = el.getAttribute('data-value');
+        var was = el.classList.contains('selected');
+        document.querySelectorAll('#heldChips .chip').forEach(function (c) { c.classList.remove('selected'); });
+        if (!was) el.classList.add('selected');
+        state.held = was ? null : hv;
+        $('heldYearsRow').hidden = state.held !== 'gt3y';
+        if (state.held === 'gt3y') $('durationInput').focus();
       }
     });
 

@@ -143,6 +143,10 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent-dim); }
   border-radius: 999px; color: var(--text-dim); font-size: 13.5px; cursor: pointer;
 }
 .chip.selected { background: var(--accent); color: #111; border-color: var(--accent); font-weight: 500; }
+.chips.compact { gap: 6px; }
+.chips.compact .chip { padding: 7px 11px; font-size: 13px; }
+.held-years { display: flex; align-items: center; gap: 8px; margin-top: 8px; color: var(--text-dim); font-size: 14px; }
+.held-years input { width: 84px; }
 
 /* Banners */
 .banner { padding: 10px 14px; border-radius: 10px; font-size: 13px; margin-bottom: 12px; }
@@ -232,6 +236,8 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent-dim); }
 .stage.done .dot::after { content: "✓"; color: #111; font-size: 11px; font-weight: 700; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 7px rgba(212, 168, 87, 0.05); } }
 .queries { list-style: none; margin-top: 8px; }
+.review-note { font-size: 13px; color: var(--text-dim); margin-top: 6px; }
+.review-note:empty { display: none; }
 .queries li { font-size: 13px; color: var(--text-dim); padding: 4px 0 4px 22px; position: relative; animation: fadeIn 0.3s ease; }
 .queries li::before { content: "⌕"; position: absolute; left: 2px; color: var(--accent); }
 .sources-seen { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -355,3 +361,16 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent-dim); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Revisão do enólogo-chefe */
+.reviewed-tag { font-size: 12px; color: var(--accent); border: 1px solid var(--accent-dim); border-radius: 999px; padding: 3px 10px; }
+.h3-note { font-weight: 400; color: var(--text-dim); text-transform: none; letter-spacing: 0; font-size: 12px; }
+.insufficient-card { border: 1px solid var(--warning); background: rgba(251, 191, 36, 0.08); border-radius: 12px; padding: 14px 16px; margin: 16px 0 22px; }
+.insufficient-card .label { color: var(--warning); font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+.insufficient-card .text { font-size: 14px; color: var(--text); }
+.review-card .content p { margin-bottom: 8px; }
+.plain-list { list-style: none; margin: 4px 0 0; }
+.plain-list li { font-size: 13.5px; color: var(--text-dim); padding: 3px 0 3px 16px; position: relative; }
+.plain-list li::before { content: "·"; position: absolute; left: 4px; color: var(--accent); }
+.plain-list li.major { color: var(--text); }
+.src-note { display: block; font-size: 12.5px; color: var(--text-dim); margin-top: 2px; }

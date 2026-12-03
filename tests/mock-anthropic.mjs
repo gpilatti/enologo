@@ -1,6 +1,10 @@
 // Mock da Messages API (SSE) para testar Worker e frontend sem gastar tokens.
 // Primeiro pedido: uma pesquisa e stop_reason "pause_turn".
 // Pedido de continuação (2 mensagens): outra pesquisa e a ficha em JSON.
+// Aprofundamento (3+ mensagens): uma pesquisa e a ficha revista.
+// Revisão (output_config.format): JSON do enólogo-chefe. MOCK_REVIEW escolhe
+// a decisão da 1.a ronda (approve | revise | deepen | insufficient | fail);
+// na 2.a ronda responde sempre "approve".
 // Uso: node tests/mock-anthropic.mjs [porta]
 import http from 'node:http';
 
@@ -8,7 +12,7 @@ const port = Number(process.argv[2] || 9999);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const ficha = {
-  schema_version: 2,
+  schema_version: 3,
   wine: { name: 'Número Primo Reserva', producer: 'Três Primos', region: 'Douro', country: 'Portugal', vintage: 2020, type: 'red', grapes: ['Touriga Nacional', 'Touriga Franca', 'Tinta Roriz'] },
   tier: 'premium',
   drinking_window: { start_year: 2024, peak_start_year: 2028, peak_end_year: 2031, end_year: 2035 },
@@ -18,7 +22,28 @@ const ficha = {
   serving: { temperature_celsius: 17, decant_minutes: 45, glass_type: 'Bordéus', food_pairings: ['Cabrito assado', 'Queijo da Serra'] },
   confidence: 'high',
   confidence_notes: 'Produtor e colheita bem documentados.',
-  sources: [{ title: 'Revista de Vinhos', url: 'https://www.revistadevinhos.pt/numero-primo' }, { title: 'IVDP', url: 'https://www.ivdp.pt/colheita-2020' }],
+  sources: [
+    { title: 'Revista de Vinhos', url: 'https://www.revistadevinhos.pt/numero-primo', note: '17,5 valores; beber 2026-2035.' },
+    { title: 'IVDP', url: 'https://www.ivdp.pt/colheita-2020', note: 'Colheita 2020 quente, vinhos concentrados.' },
+  ],
+  research_gaps: ['Sem nota de crítico internacional para esta colheita.'],
+};
+
+const noCorr = { tier: null, drinking_window: null, verdict: null, add_alerts: [] };
+const REVIEWS = {
+  approve: { decision: 'approve', credibility: 'high', summary: 'Identificação e janela confirmadas pelas fontes.', issues: [], corrections: noCorr, research_requests: [] },
+  revise: {
+    decision: 'revise', credibility: 'medium', summary: 'Encurtei o fim da janela: a colheita quente pede menos guarda.',
+    issues: [{ field: 'window', problem: 'Fim da janela otimista para uma colheita quente.', severity: 'major' }],
+    corrections: { ...noCorr, drinking_window: { start_year: 2024, peak_start_year: 2027, peak_end_year: 2030, end_year: 2033 } },
+    research_requests: [],
+  },
+  deepen: {
+    decision: 'deepen', credibility: 'low', summary: 'Falta uma fonte sobre esta colheita.',
+    issues: [{ field: 'sources', problem: 'Nenhuma fonte fala da colheita 2020 deste vinho.', severity: 'major' }],
+    corrections: noCorr, research_requests: ['Nota e janela de crítico para Número Primo Reserva 2020'],
+  },
+  insufficient: { decision: 'insufficient', credibility: 'low', summary: 'Não encontrei base para confirmar a colheita.', issues: [], corrections: noCorr, research_requests: [] },
 };
 
 function send(res, ev) {
@@ -30,8 +55,35 @@ http
     let body = '';
     for await (const c of req) body += c;
     const payload = JSON.parse(body || '{}');
-    const cont = (payload.messages || []).length === 2;
-    console.log('[mock]', cont ? 'continuation' : 'first', 'model=', payload.model, 'stream=', payload.stream, 'key=', req.headers['x-api-key']);
+    const n = (payload.messages || []).length;
+    const isReview = !!(payload.output_config && payload.output_config.format);
+    const cont = n >= 2;
+    console.log('[mock]', isReview ? 'review' : n >= 3 ? 'deepen' : cont ? 'continuation' : 'first', 'model=', payload.model, 'stream=', payload.stream, 'key=', req.headers['x-api-key']);
+
+    if (isReview) {
+      const userText = payload.messages[0].content.find((b) => b.type === 'text').text;
+      const round2 = /Ronda de revisão: 2/.test(userText);
+      const kind = round2 ? 'approve' : process.env.MOCK_REVIEW || 'approve';
+      if (kind === 'fail') {
+        res.writeHead(500, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ type: 'error', error: { type: 'api_error', message: 'boom' } }));
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      send(res, { type: 'message_start', message: { id: 'msg_r', model: payload.model, usage: { input_tokens: 5000, cache_read_input_tokens: 0, cache_creation_input_tokens: 1500, output_tokens: 1 } } });
+      send(res, { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '', signature: '' } });
+      await sleep(300);
+      send(res, { type: 'content_block_delta', index: 0, delta: { type: 'signature_delta', signature: 'sig' } });
+      send(res, { type: 'content_block_stop', index: 0 });
+      const rtext = JSON.stringify(REVIEWS[kind]);
+      send(res, { type: 'content_block_start', index: 1, content_block: { type: 'text', text: '' } });
+      for (let i = 0; i < rtext.length; i += 80) send(res, { type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: rtext.slice(i, i + 80) } });
+      send(res, { type: 'content_block_stop', index: 1 });
+      send(res, { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 2200 } });
+      send(res, { type: 'message_stop' });
+      res.end();
+      return;
+    }
 
     if (process.env.MOCK_FAIL === '529') {
       res.writeHead(529, { 'content-type': 'application/json' });
@@ -44,7 +96,7 @@ http
     send(res, { type: 'message_start', message: { id: 'msg_1', model: 'claude-sonnet-5-5', usage: { input_tokens: 2500, cache_read_input_tokens: cont ? 1800 : 0, cache_creation_input_tokens: cont ? 0 : 1800, output_tokens: 1 } } });
     await sleep(delay);
 
-    const q = cont ? 'Número Primo Reserva 2020 drinking window' : 'Número Primo Reserva Douro produtor';
+    const q = n >= 3 ? 'Número Primo Reserva 2020 crítico nota' : cont ? 'Número Primo Reserva 2020 drinking window' : 'Número Primo Reserva Douro produtor';
     send(res, { type: 'content_block_start', index: 0, content_block: { type: 'server_tool_use', id: 'srvtoolu_' + (cont ? 2 : 1), name: 'web_search', input: {} } });
     const qj = JSON.stringify({ query: q });
     send(res, { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: qj.slice(0, 10) } });

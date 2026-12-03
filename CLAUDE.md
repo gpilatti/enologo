@@ -12,7 +12,8 @@ Criador: Gustavo Pilatti. Background sénior em dados, não é engenheiro fronte
 
 ```
 Telemóvel (PWA, GitHub Pages)  ──HTTPS──▶  Cloudflare Worker  ──▶  Anthropic Messages API
-  IndexedDB: adega + fotos                  - chave API (secret)       (Sonnet + web_search, SSE)
+  IndexedDB: adega + fotos                  - chave API (secret)       (Sonnet + web_search, SSE;
+                                                                        Opus como enólogo-chefe)
   Service worker: offline                   - quotas e teto de custo
                                             - D1: analyses + events
 ```
@@ -34,10 +35,14 @@ Telemóvel (PWA, GitHub Pages)  ──HTTPS──▶  Cloudflare Worker  ──�
 | Ficheiro único | Partido em módulos pequenos, sem build | Já tinha passado o ponto em que um ficheiro de 40 KB era legível. O tester continua a ter um único link. |
 | Armazenamento | IndexedDB: miniatura de 240 px no registo, foto de 1568 px em Blob à parte | O localStorage tem 5 MB no iOS. A migração da V1 corre sozinha no primeiro arranque. |
 | Janela de consumo | 4 marcos nos dados, pico em destaque na apresentação, texto relativo ("daqui a 2 anos") | É o modelo mental de um enólogo, e a apresentação simplifica para o utilizador. |
-| Schema | v2: `schema_version`, `tier` (everyday/premium/long_aging), `sources[]`; enums sempre em inglês | O tier obriga a separar vinho de guarda de vinho de consumo diário antes de estimar. As fontes dão confiança. |
+| Schema | v3: `schema_version`, `tier` (everyday/premium/long_aging), `sources[]` com `note`, `research_gaps[]`, `review`; enums sempre em inglês | O tier obriga a separar vinho de guarda de vinho de consumo diário antes de estimar. As notas das fontes são o que o revisor lê. |
 | Idioma | pt-PT e en, automático pelo dispositivo, com seletor | A ficha é gerada no idioma ativo e não é traduzida depois. |
 | Telemetria | Remota, no D1, anónima, com 👍/👎 e comentário por ficha | O criador precisa de dados para iterar. Sem fotos nem notas. |
 | Prompt caching | `cache_control` no system prompt | O prompt é fixo, e o caching corta o custo das iterações de pesquisa. |
+| Revisão (3 dez. 2026) | Um enólogo-chefe (Opus 5.5, effort `high`, sem ferramentas, JSON com schema) revê o rascunho do Sonnet antes de o utilizador o ver. Decide `approve`, `revise`, `deepen` ou `insufficient` e é ele que fixa a credibilidade. Com `deepen`, o Sonnet faz até 3 pesquisas dirigidas e há uma 2.a revisão, a última. | O criador quer credibilidade julgada por quem conhece o vinho, mesmo com mais custo. Preferimos admitir falta de informação a inventar uma janela. |
+| Orquestração da revisão | No cliente (`app.js`), com o Worker a impor a ordem (`reviews`, `deepened` no D1) | O plano grátis do Workers tem 10 ms de CPU por pedido; esperar por 3 chamadas em série dentro do Worker não cabe. |
+| Falha da revisão | A ficha do Sonnet é entregue com credibilidade no máximo média e a indicação "não revista" | Uma falha do revisor não deve deitar fora uma análise paga. |
+| Tempo com o utilizador | Chips: dias, < 6 meses, 6-12 meses, 1-3 anos, +3 anos (só este abre um campo de anos) | A maioria compra e pesquisa logo. Cinco chips não poluem o ecrã como dois campos numéricos. |
 | Fora do MVP | Partilha nativa, modo claro, multi-garrafa, sync, pairing, freemium | Ficam para a fase 2. |
 
 ## Mapa de ficheiros
@@ -48,25 +53,36 @@ Telemóvel (PWA, GitHub Pages)  ──HTTPS──▶  Cloudflare Worker  ──�
 | `styles.css` | Design system (tokens em `:root`) |
 | `js/config.js` | URL do Worker, código de grupo, contacto, versão |
 | `js/i18n.js` | Textos pt-PT/en, `t(key, vars)` |
-| `js/parse.js` | Extração tolerante de JSON + normalização para o schema v2 (corre também em Node) |
+| `js/parse.js` | Extração tolerante de JSON, normalização para o schema v3, `applyReview` e `markUnreviewed` (corre também em Node) |
 | `js/store.js` | IndexedDB e migração da V1 |
-| `js/api.js` | `/status`, `/analyze` em SSE, reconstrução de blocos, continuação de `pause_turn`, timeouts |
+| `js/api.js` | `/status`, `/analyze` (pesquisa e aprofundamento) e `/review` em SSE, reconstrução de blocos, continuação de `pause_turn`, timeouts |
 | `js/telemetry.js` | Fila local de eventos, envio em lote para `/events` |
 | `js/install.js` | Deteção de plataforma (ios/android/inapp/desktop/installed) |
 | `js/ficha.js` | Renderização da ficha, dos cartões e da barra da janela (tudo escapado com `esc()`) |
-| `js/app.js` | Controlador: navegação, fluxo de análise, ações |
+| `js/app.js` | Controlador: navegação, fluxo de análise (pesquisa, revisão, aprofundamento), ações |
 | `sw.js` | Cache do app shell (stale-while-revalidate) |
 | `privacidade.html` | Página RGPD pt/en |
 | `worker/src/index.js` | Proxy, quotas, medição de custo, telemetria |
-| `worker/src/prompt.js` | System prompt do enólogo |
+| `worker/src/prompt.js` | System prompt do investigador (Sonnet) |
+| `worker/src/review_prompt.js` | System prompt e schema JSON do enólogo-chefe (revisor) |
+| `worker/migrations/` | Migrações D1 para bases já criadas (`npm run db:migrate`) |
 | `worker/schema.sql`, `worker/queries.sql` | Tabelas D1 e queries de acompanhamento |
 | `docs/DEPLOY.md` | Passo a passo de publicação e operação |
 
 ## Eventos de telemetria
 
-`app_open` (standalone, platform, lang, bottles) · `install_screen_shown` (variant) · `install_skipped` · `install_prompt` (outcome) · `app_installed` · `onboarding_done` · `analysis_started` (retry, lang, has_context) · `analysis_succeeded` (latency_ms, searches, wine, producer, vintage, tier, confidence, action, warnings, model) · `analysis_failed` (error_type, stage, http_status, detail, elapsed_ms) · `analysis_cancelled` · `analysis_redo` · `analysis_retry` · `ficha_viewed` · `feedback` (rating, comment, wine, vintage, confidence, window) · `bottle_drunk` · `bottle_deleted` · `quota_hit` · `budget_hit` · `lang_changed` · `export` · `delete_all` · `link_copied` · `storage_migrated` · `client_error` (error_type, message, screen).
+`app_open` (standalone, platform, lang, bottles) · `install_screen_shown` (variant) · `install_skipped` · `install_prompt` (outcome) · `app_installed` · `onboarding_done` · `analysis_started` (retry, lang, has_context, held) · `analysis_succeeded` (latency_ms, searches, wine, producer, vintage, tier, confidence, draft_confidence, review_decision, review_rounds, review_error, action, warnings, model) · `analysis_failed` (error_type, stage, http_status, detail, elapsed_ms) · `analysis_cancelled` (stage) · `analysis_redo` · `analysis_retry` · `ficha_viewed` · `feedback` (rating, comment, wine, vintage, confidence, window) · `bottle_drunk` · `bottle_deleted` · `quota_hit` · `budget_hit` · `lang_changed` · `export` · `delete_all` · `link_copied` · `storage_migrated` · `client_error` (error_type, message, screen).
 
-O custo e os tokens de cada análise ficam na tabela `analyses`, escrita pelo Worker.
+O custo e os tokens de cada análise ficam na tabela `analyses`, escrita pelo Worker, com `reviews` e `deepened` para o fluxo de revisão.
+
+## Fluxo de uma análise (v2.1)
+
+1. `/analyze` (Sonnet + pesquisa): rascunho da ficha, com notas por fonte e lacunas.
+2. `/review` (Opus, ronda 1): decide e fixa a credibilidade.
+3. Se `deepen`: `/analyze` com `phase: 'deepen'` (o Worker constrói a mensagem com os pedidos do revisor e aceita só depois de 1 revisão), depois `/review` ronda 2, onde `deepen` passa a `insufficient`.
+4. `applyReview` aplica as correções (tier, janela, veredicto, alertas) e a credibilidade. Se o aprofundamento falhar, fica o primeiro rascunho como `insufficient`. Se a revisão falhar, `markUnreviewed`.
+
+Custo esperado com preços de tabela: cerca de 0,20 USD por análise, até 0,45 USD com aprofundamento. Latência de 1 a 3 minutos. Limite de 8 pedidos à API por `analysis_id`.
 
 ## Convenções
 
@@ -85,8 +101,10 @@ node --test tests/*.test.mjs          # parser (sem rede)
 End-to-end local, sem gastar tokens (num terminal cada):
 
 ```bash
-node tests/mock-anthropic.mjs 9999
+MOCK_REVIEW=approve node tests/mock-anthropic.mjs 9999
 ```
+
+`MOCK_REVIEW` escolhe a decisão do revisor na 1.a ronda: `approve`, `revise`, `deepen`, `insufficient` ou `fail`.
 
 ```bash
 cd worker && printf 'ANTHROPIC_API_KEY=x\nANTHROPIC_API_URL=http://127.0.0.1:9999/v1/messages\n' > .dev.vars && npm run db:init:local && npx wrangler dev --port 8787
@@ -106,7 +124,8 @@ Casos de referência para validar a qualidade com o modelo real: D. Graça Grand
 
 ## Em aberto
 
-- Correr os 3 casos de referência com o modelo real (faltam as fotos dos rótulos).
+- Correr os 3 casos de referência com o modelo real (faltam as fotos dos rótulos) e medir custo e latência reais da revisão.
+- Calibrar o perfil do enólogo-chefe com o criador (`review_prompt.js`).
 - Testar o código de grupo no iOS com o app instalado: o armazenamento é separado do Safari, mas o default em `config.js` cobre o caso.
 - Confirmar se o plano grátis do Workers chega (10 ms de CPU por pedido) ou se é preciso o pago.
 - Fase 2: partilha nativa da ficha (Web Share + canvas), modo claro, multi-garrafa, notificações de entrada no pico.

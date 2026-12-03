@@ -8,7 +8,7 @@
 (function (root) {
   'use strict';
 
-  var SCHEMA_VERSION = 2;
+  var SCHEMA_VERSION = 3;
 
   // Devolve todos os objetos JSON de topo encontrados no texto, por ordem.
   // Faz matching de chavetas respeitando strings e escapes.
@@ -204,13 +204,99 @@
           if (typeof x === 'string') return cleanUrl(x) ? { title: '', url: cleanUrl(x) } : null;
           if (!x || typeof x !== 'object') return null;
           var url = cleanUrl(x.url);
-          return url ? { title: str(x.title, ''), url: url } : null;
+          return url ? { title: str(x.title, ''), url: url, note: str(x.note, '') } : null;
         })
         .filter(Boolean)
         .slice(0, 8),
+      research_gaps: arr(raw.research_gaps).map(function (g) { return str(g, ''); }).filter(Boolean).slice(0, 6),
+      review: normalizeReview(raw.review),
     };
     if (!ficha.verdict.short) warnings.push('verdict.short');
     return { ficha: ficha, warnings: warnings };
+  }
+
+  // ---------- revisão do enólogo-chefe ----------
+
+  var DECISIONS = { approve: 1, revise: 1, deepen: 1, insufficient: 1 };
+  var FIELDS = { identification: 1, tier: 1, window: 1, verdict: 1, storage: 1, serving: 1, sources: 1, other: 1 };
+
+  // Aceita tanto a resposta crua do revisor como uma revisão já guardada.
+  // Devolve null se não houver revisão utilizável.
+  function normalizeReview(r) {
+    if (!r || typeof r !== 'object') return null;
+    var decision = str(r.decision, '');
+    if (!DECISIONS[decision]) return null;
+    var c = r.corrections && typeof r.corrections === 'object' ? r.corrections : {};
+    return {
+      decision: decision,
+      credibility: pickEnum(r.credibility, CONF_MAP, 'medium'),
+      summary: str(r.summary, ''),
+      issues: arr(r.issues)
+        .map(function (i) {
+          if (!i || typeof i !== 'object') return null;
+          var problem = str(i.problem, '');
+          if (!problem) return null;
+          return {
+            field: FIELDS[str(i.field, '')] ? i.field : 'other',
+            problem: problem,
+            severity: str(i.severity, '') === 'major' ? 'major' : 'minor',
+          };
+        })
+        .filter(Boolean)
+        .slice(0, 8),
+      corrections: {
+        tier: c.tier ? pickEnum(c.tier, TIER_MAP, null) : null,
+        drinking_window: c.drinking_window ? normalizeWindow(c.drinking_window) : null,
+        verdict: c.verdict && typeof c.verdict === 'object'
+          ? { short: str(c.verdict.short, ''), action: pickEnum(c.verdict.action, ACTION_MAP, null) }
+          : null,
+        add_alerts: arr(c.add_alerts).filter(function (a) { return a && typeof a === 'object' && (a.title || a.description); }).slice(0, 4),
+      },
+      research_requests: arr(r.research_requests).map(function (q) { return str(q, ''); }).filter(Boolean).slice(0, 3),
+      rounds: num(r.rounds) || 1,
+      status: r.status === 'unavailable' ? 'unavailable' : 'done',
+    };
+  }
+
+  // Aplica a revisão à ficha do investigador. A credibilidade passa a ser a
+  // do revisor. Com "insufficient" a ficha fica marcada e a confiança baixa.
+  function applyReview(ficha, review, nowYear) {
+    nowYear = nowYear || new Date().getFullYear();
+    var f = JSON.parse(JSON.stringify(ficha));
+    var r = normalizeReview(review);
+    if (!r) return f;
+    var c = r.corrections;
+    if (r.decision === 'revise' || r.decision === 'insufficient') {
+      if (c.tier) f.tier = c.tier;
+      if (c.drinking_window) f.drinking_window = c.drinking_window;
+      if (c.verdict && c.verdict.short) f.verdict.short = c.verdict.short;
+      if (c.verdict && c.verdict.action) f.verdict.action = c.verdict.action;
+      else if (c.drinking_window) f.verdict.action = actionFromWindow(f.drinking_window, nowYear);
+    }
+    c.add_alerts.forEach(function (a) {
+      f.alerts.push({
+        title: str(a.title, ''),
+        description: str(a.description, ''),
+        severity: str(a.severity, '') === 'warning' ? 'warning' : 'info',
+      });
+    });
+    f.alerts = f.alerts.slice(0, 10);
+    f.confidence = r.decision === 'insufficient' ? 'low' : r.credibility;
+    f.review = r;
+    return f;
+  }
+
+  // Revisão que não chegou a acontecer (erro de rede ou da API): a ficha
+  // mostra-se, mas sem o selo do revisor e com confiança no máximo média.
+  function markUnreviewed(ficha) {
+    var f = JSON.parse(JSON.stringify(ficha));
+    if (f.confidence === 'high') f.confidence = 'medium';
+    f.review = {
+      decision: 'approve', credibility: f.confidence, summary: '', issues: [],
+      corrections: { tier: null, drinking_window: null, verdict: null, add_alerts: [] },
+      research_requests: [], rounds: 0, status: 'unavailable',
+    };
+    return f;
   }
 
   // Migra fichas guardadas por versões antigas (schema v1, sem versão).
@@ -241,6 +327,9 @@
     extractJson: extractJson,
     findJsonObjects: findJsonObjects,
     normalizeFicha: normalizeFicha,
+    normalizeReview: normalizeReview,
+    applyReview: applyReview,
+    markUnreviewed: markUnreviewed,
     upgradeFicha: upgradeFicha,
     actionFromWindow: actionFromWindow,
     peekPartial: peekPartial,

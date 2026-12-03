@@ -48,7 +48,10 @@ await page.click('#storageChips .chip[data-value="cellar"]');
 await page.click('#storageChips .chip[data-value="cellar"]'); // desseleciona
 log('chip deselect ok:', (await page.locator('#storageChips .chip.selected').count()) === 0);
 await page.click('#storageChips .chip[data-value="cellar"]');
-await page.fill('#durationInput', '3');
+await page.click('#heldChips .chip[data-value="gt3y"]');
+log('years input shown for 3+:', await page.isVisible('#heldYearsRow'));
+await page.click('#heldChips .chip[data-value="days"]');
+log('years input hidden for days:', !(await page.isVisible('#heldYearsRow')));
 await page.screenshot({ path: `${out}/04-nova-preview.png`, fullPage: true });
 
 await page.click('#analyzeBtn');
@@ -56,10 +59,20 @@ await page.waitForSelector('#analyzing.active');
 await page.waitForSelector('#anQueries li');
 await page.waitForSelector('#anPeek:not([hidden])', { timeout: 20000 });
 await page.screenshot({ path: `${out}/05-analisar-stream.png` });
-await page.waitForSelector('#ficha.active', { timeout: 30000 });
+// A revisão pode acabar antes de a apanharmos (mock rápido): aceita os dois estados.
+await page.waitForSelector('#stReview.active, #ficha.active', { state: 'attached', timeout: 30000 });
+if (await page.$('#stReview.active')) {
+  log('review stage note:', await page.textContent('#anReviewNote'));
+  await page.screenshot({ path: `${out}/05b-revisao.png` });
+}
+await page.waitForSelector('#ficha.active', { timeout: 60000 });
 await page.screenshot({ path: `${out}/06-ficha.png`, fullPage: true });
 log('ficha title:', await page.textContent('#fichaContent h2'));
 log('window rel:', await page.textContent('.wv-rel'));
+log('badge:', await page.textContent('.confidence-badge'), '| reviewed tag:', await page.isVisible('.reviewed-tag'));
+log('review card:', (await page.textContent('#fichaContent .section:has(h3) >> nth=1')).slice(0, 160).replace(/\s+/g, ' '));
+log('insufficient banner:', await page.isVisible('.insufficient-card'));
+log('deepen queries seen:', await page.locator('#anDeepenQueries li').count());
 
 await page.click('[data-fb="down"]');
 await page.fill('#fbComment', 'Janela parece longa');

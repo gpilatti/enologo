@@ -9,6 +9,9 @@ account_id = "b982e544937b4a0391a2acdab187131c"
 MODEL = "claude-sonnet-5-5"
 EFFORT = "medium"
 MAX_SEARCHES = "5"
+# Enólogo-chefe: revê a ficha antes de chegar ao utilizador.
+REVIEW_MODEL = "claude-opus-5-5"
+REVIEW_EFFORT = "high"
 # Códigos de grupo aceites, separados por vírgula. Trocar para "rodar" o link.
 ACCESS_CODES = "VINHO26"
 DEVICE_MONTHLY_QUOTA = "10"

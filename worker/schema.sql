@@ -18,7 +18,9 @@ CREATE TABLE IF NOT EXISTS analyses (
   cache_read_tokens  INTEGER NOT NULL DEFAULT 0,
   cache_write_tokens INTEGER NOT NULL DEFAULT 0,
   searches           INTEGER NOT NULL DEFAULT 0,
-  cost_usd           REAL NOT NULL DEFAULT 0
+  cost_usd           REAL NOT NULL DEFAULT 0,
+  reviews            INTEGER NOT NULL DEFAULT 0, -- revisões do enólogo-chefe (máx. 2)
+  deepened           INTEGER NOT NULL DEFAULT 0  -- 1 se houve ronda de aprofundamento
 );
 CREATE INDEX IF NOT EXISTS idx_analyses_device_month ON analyses (device, month);
 CREATE INDEX IF NOT EXISTS idx_analyses_month ON analyses (month);

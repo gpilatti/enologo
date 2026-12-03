@@ -8,11 +8,14 @@
 //   GET  /health                 -> { ok: true }
 //   GET  /status                 -> quota do dispositivo e estado do orçamento
 //   POST /analyze                -> stream SSE da Messages API (pass-through)
+//                                   phase "research" (omissão) ou "deepen"
+//   POST /review                 -> revisão do enólogo-chefe (stream SSE)
 //   POST /events                 -> telemetria do cliente (batch)
 //
 // Todos (exceto /health) exigem os headers x-group-code e x-device-id.
 
 import { SYSTEM_PROMPT } from './prompt.js';
+import { REVIEW_SYSTEM_PROMPT, REVIEW_SCHEMA } from './review_prompt.js';
 
 const API_URL_DEFAULT = 'https://api.anthropic.com/v1/messages';
 
@@ -26,7 +29,11 @@ const PRICES = {
 const FALLBACK_PRICE = { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 };
 const WEB_SEARCH_USD = 0.01; // 10 USD por 1000 pesquisas
 
-const MAX_REQUESTS_PER_ANALYSIS = 3; // 1 pedido + até 2 continuações (pause_turn)
+// Uma análise completa pode ter: pesquisa (+ continuações pause_turn),
+// revisão, aprofundamento (+ continuações) e segunda revisão.
+const MAX_REQUESTS_PER_ANALYSIS = 8;
+const MAX_REVIEWS = 2;
+const MAX_DRAFT_CHARS = 40000;
 const MAX_BODY_BYTES = 6 * 1024 * 1024;
 const RETRYABLE = new Set([429, 500, 502, 503, 529]);
 
@@ -44,6 +51,7 @@ export default {
 
       if (url.pathname === '/status' && request.method === 'GET') return await status(env, auth, cors);
       if (url.pathname === '/analyze' && request.method === 'POST') return await analyze(request, env, ctx, auth, cors);
+      if (url.pathname === '/review' && request.method === 'POST') return await review(request, env, ctx, auth, cors);
       if (url.pathname === '/events' && request.method === 'POST') return await events(request, env, auth, cors);
       return json({ error: 'not_found' }, 404, cors);
     } catch (e) {
@@ -150,7 +158,7 @@ async function analyze(request, env, ctx, auth, cors) {
 
   if ((await spentEur(env)) >= lim.budgetEur) return json({ error: 'budget_exhausted' }, 402, cors);
 
-  const existing = await env.DB.prepare('SELECT requests FROM analyses WHERE id = ? AND device = ?')
+  const existing = await env.DB.prepare('SELECT requests, reviews, deepened FROM analyses WHERE id = ? AND device = ?')
     .bind(analysisId, auth.device)
     .first();
 
@@ -175,9 +183,30 @@ async function analyze(request, env, ctx, auth, cors) {
   } catch {
     return json({ error: 'invalid_json' }, 400, cors);
   }
-  const messages = validateMessages(body && body.messages);
+  const phase = body && body.phase === 'deepen' ? 'deepen' : 'research';
+  let messages = validateMessages(body && body.messages);
   if (!messages) return json({ error: 'invalid_messages' }, 400, cors);
   const lang = body.lang === 'en' ? 'en' : 'pt-PT';
+
+  // Aprofundamento: só depois da primeira revisão, uma única vez. A mensagem
+  // com o pedido do enólogo-chefe é montada aqui, a partir de uma lista curta
+  // de pedidos, para o cliente não poder injetar instruções arbitrárias.
+  if (phase === 'deepen') {
+    if (!existing || existing.reviews !== 1) return json({ error: 'deepen_not_allowed' }, 409, cors);
+    if (messages.length !== 2) return json({ error: 'invalid_messages' }, 400, cors);
+    const requests = cleanList(body.requests, 3, 240);
+    const issues = cleanList(body.issues, 5, 300);
+    if (!requests.length) return json({ error: 'invalid_requests' }, 400, cors);
+    messages = [messages[0], messages[1], { role: 'user', content: deepenText(requests, issues, lang) }];
+    const cont = body.continuation;
+    if (cont != null) {
+      if (!Array.isArray(cont) || !cont.length) return json({ error: 'invalid_messages' }, 400, cors);
+      messages.push({ role: 'assistant', content: cont });
+    }
+    if (!existing.deepened) {
+      await env.DB.prepare('UPDATE analyses SET deepened = 1 WHERE id = ?').bind(analysisId).run();
+    }
+  }
 
   if (!existing) {
     await env.DB.prepare(
@@ -194,14 +223,19 @@ async function analyze(request, env, ctx, auth, cors) {
     max_tokens: 32000,
     stream: true,
     system: [{ type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }],
-    tools: [{ type: 'web_search_20260209', name: 'web_search', max_uses: num(env.MAX_SEARCHES, 5) }],
+    tools: [{ type: 'web_search_20260209', name: 'web_search', max_uses: phase === 'deepen' ? 3 : num(env.MAX_SEARCHES, 5) }],
     output_config: { effort: env.EFFORT || 'medium' },
     fallbacks: 'default',
     messages,
   };
 
+  return await streamUpstream(env, ctx, cors, payload, analysisId, model);
+}
+
+async function streamUpstream(env, ctx, cors, payload, analysisId, model, onFail) {
   const upstream = await callAnthropic(env, payload);
   if (!upstream.ok) {
+    if (onFail) await onFail();
     let detail = '';
     try {
       detail = (await upstream.text()).slice(0, 500);
@@ -224,6 +258,106 @@ async function analyze(request, env, ctx, auth, cors) {
       'cache-control': 'no-cache, no-transform',
     },
   });
+}
+
+function cleanList(list, max, maxLen) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((x) => typeof x === 'string' && x.trim())
+    .slice(0, max)
+    .map((x) => x.trim().slice(0, maxLen));
+}
+
+function deepenText(requests, issues, lang) {
+  const lines = ['Revisão do enólogo-chefe ao teu rascunho.'];
+  if (issues.length) lines.push('', 'Problemas apontados:', ...issues.map((x) => '- ' + x));
+  lines.push('', 'Pedidos de pesquisa:', ...requests.map((x) => '- ' + x));
+  lines.push('', 'Faz estas pesquisas e devolve a ficha completa revista, no mesmo schema JSON e no idioma ' + lang + '.');
+  return lines.join('\n');
+}
+
+// ---------- /review ----------
+
+async function review(request, env, ctx, auth, cors) {
+  const analysisId = (request.headers.get('x-analysis-id') || '').trim();
+  if (!/^[a-zA-Z0-9-]{8,64}$/.test(analysisId)) return json({ error: 'invalid_analysis_id' }, 400, cors);
+  const length = num(request.headers.get('content-length'), 0);
+  if (length > MAX_BODY_BYTES) return json({ error: 'payload_too_large' }, 413, cors);
+  if ((await spentEur(env)) >= limits(env).budgetEur) return json({ error: 'budget_exhausted' }, 402, cors);
+
+  // A revisão pertence a uma análise já contada na quota.
+  const row = await env.DB.prepare('SELECT requests, reviews, deepened FROM analyses WHERE id = ? AND device = ?')
+    .bind(analysisId, auth.device)
+    .first();
+  if (!row) return json({ error: 'unknown_analysis' }, 404, cors);
+  if (row.requests >= MAX_REQUESTS_PER_ANALYSIS) return json({ error: 'too_many_requests_for_analysis' }, 429, cors);
+  if (row.reviews >= MAX_REVIEWS || (row.reviews === 1 && !row.deepened)) return json({ error: 'review_not_allowed' }, 409, cors);
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: 'invalid_json' }, 400, cors);
+  }
+  const img = body && body.image;
+  if (!img || typeof img.data !== 'string' || !/^image\/(jpeg|png|webp)$/.test(img.media_type || '')) {
+    return json({ error: 'invalid_image' }, 400, cors);
+  }
+  const context = String((body && body.context) || '').slice(0, 2000);
+  let draft;
+  try {
+    draft = JSON.stringify(body.draft);
+  } catch {
+    draft = '';
+  }
+  if (!draft || draft === 'null' || draft.length > MAX_DRAFT_CHARS) return json({ error: 'invalid_draft' }, 400, cors);
+  const lang = body.lang === 'en' ? 'en' : 'pt-PT';
+
+  const round = row.reviews + 1;
+  const final = round >= MAX_REVIEWS;
+  const text = [
+    'Idioma: ' + lang + '.',
+    'Ano atual: ' + new Date().getUTCFullYear() + '.',
+    'Ronda de revisão: ' + round + ' de ' + MAX_REVIEWS + '.',
+    final
+      ? 'Esta é a ronda final, depois de o investigador ter feito as pesquisas que pediste: não podes escolher "deepen". Se a evidência continua fraca, escolhe "insufficient".'
+      : 'Podes escolher "deepen" se uma pesquisa dirigida puder resolver a dúvida.',
+    '',
+    'Contexto dado pelo utilizador:',
+    context || '(sem contexto)',
+    '',
+    'Rascunho do investigador (JSON):',
+    draft,
+  ].join('\n');
+
+  // Conta a revisão já, para impedir pedidos em paralelo. Se a API falhar
+  // antes de responder, devolve-se a revisão ao contador.
+  await env.DB.prepare('UPDATE analyses SET reviews = reviews + 1 WHERE id = ?').bind(analysisId).run();
+
+  const model = env.REVIEW_MODEL || 'claude-opus-5-5';
+  const payload = {
+    model,
+    max_tokens: 16000,
+    stream: true,
+    system: [{ type: 'text', text: REVIEW_SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }],
+    output_config: {
+      effort: env.REVIEW_EFFORT || 'high',
+      format: { type: 'json_schema', schema: REVIEW_SCHEMA },
+    },
+    fallbacks: 'default',
+    messages: [
+      {
+        role: 'user',
+        content: [
+          { type: 'image', source: { type: 'base64', media_type: img.media_type, data: img.data } },
+          { type: 'text', text },
+        ],
+      },
+    ],
+  };
+  return await streamUpstream(env, ctx, cors, payload, analysisId, model, () =>
+    env.DB.prepare('UPDATE analyses SET reviews = reviews - 1 WHERE id = ?').bind(analysisId).run(),
+  );
 }
 
 // O cliente só controla as mensagens. Modelo, system prompt, ferramentas e
