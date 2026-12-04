@@ -4,7 +4,7 @@
 //     em fundo); mudar CACHE_VERSION força todos os clientes a renovar
 //   - fontes Google: cache-first
 //   - chamadas ao Worker (API): nunca em cache
-const CACHE_VERSION = 'enologo-v2.1.1';
+const CACHE_VERSION = 'enologo-v2.1.2';
 const APP_SHELL = [
   './',
   './index.html',
@@ -27,7 +27,11 @@ const APP_SHELL = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE_VERSION).then((c) => c.addAll(APP_SHELL)));
+  // cache: 'reload' ignora a cache HTTP do browser (o GitHub Pages serve com
+  // max-age de 10 min); sem isto a versão nova podia guardar ficheiros antigos.
+  event.waitUntil(
+    caches.open(CACHE_VERSION).then((c) => c.addAll(APP_SHELL.map((u) => new Request(u, { cache: 'reload' })))),
+  );
 });
 
 self.addEventListener('activate', (event) => {
