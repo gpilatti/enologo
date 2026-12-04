@@ -11,8 +11,10 @@
 //                                   phase "research" (omissão) ou "deepen"
 //   POST /review                 -> revisão do enólogo-chefe (stream SSE)
 //   POST /events                 -> telemetria do cliente (batch)
+//   GET  /admin/stats?days=N     -> agregados para o dashboard (dashboard.html)
 //
-// Todos (exceto /health) exigem os headers x-group-code e x-device-id.
+// Todos (exceto /health e /admin) exigem os headers x-group-code e x-device-id.
+// /admin exige o header x-admin-token igual ao secret ADMIN_TOKEN.
 
 import { SYSTEM_PROMPT } from './prompt.js';
 import { REVIEW_SYSTEM_PROMPT, REVIEW_SCHEMA } from './review_prompt.js';
@@ -45,6 +47,7 @@ export default {
     const url = new URL(request.url);
     try {
       if (url.pathname === '/health') return json({ ok: true }, 200, cors);
+      if (url.pathname === '/admin/stats' && request.method === 'GET') return await adminStats(request, env, cors, url);
 
       const auth = checkAuth(request, env);
       if (auth.error) return json({ error: auth.error }, 401, cors);
@@ -77,7 +80,7 @@ function corsHeaders(request, env) {
   return {
     'access-control-allow-origin': ok ? origin || '*' : allowed[0] || '',
     'access-control-allow-methods': 'GET, POST, OPTIONS',
-    'access-control-allow-headers': 'content-type, x-group-code, x-device-id, x-analysis-id, x-app-version',
+    'access-control-allow-headers': 'content-type, x-group-code, x-device-id, x-analysis-id, x-app-version, x-admin-token',
     'access-control-max-age': '86400',
     vary: 'origin',
   };
@@ -496,4 +499,136 @@ async function events(request, env, auth, cors) {
   }
   if (stmts.length) await env.DB.batch(stmts);
   return json({ ok: true, stored: stmts.length }, 200, cors);
+}
+
+
+// ---------- dashboard ----------
+
+// Compara sem atalhos, para não revelar por tempo de resposta quantos
+// caracteres do token estão certos.
+function sameToken(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+// Todas as agregações correm no D1 (SQL); o Worker só junta os resultados.
+// ?1 = início do período nos eventos (ISO do cliente), ?2 = início nas análises.
+const STATS_QUERIES = {
+  kpis: `SELECT
+      COUNT(DISTINCT device) AS devices,
+      COUNT(DISTINCT CASE WHEN name = 'app_installed'
+        OR (name = 'app_open' AND json_extract(props, '$.standalone') IN (1, 'true')) THEN device END) AS installed,
+      COUNT(DISTINCT CASE WHEN name = 'analysis_started' THEN device END) AS analysts,
+      SUM(name = 'analysis_started') AS started,
+      SUM(name = 'analysis_succeeded') AS succeeded,
+      SUM(name = 'analysis_failed') AS failed,
+      SUM(name = 'analysis_cancelled') AS cancelled,
+      COUNT(DISTINCT CASE WHEN name = 'analysis_succeeded'
+        THEN lower(json_extract(props, '$.wine')) || '|' || IFNULL(json_extract(props, '$.vintage'), '') END) AS wines,
+      SUM(name = 'feedback' AND json_extract(props, '$.rating') = 'up') AS thumbs_up,
+      SUM(name = 'feedback' AND json_extract(props, '$.rating') = 'down') AS thumbs_down,
+      SUM(name = 'client_error') AS client_errors,
+      ROUND(AVG(CASE WHEN name = 'analysis_succeeded' THEN json_extract(props, '$.latency_ms') END) / 1000.0, 1) AS latency_s
+    FROM events WHERE ts >= ?1`,
+  funnel: `WITH e AS (SELECT device, name, props FROM events WHERE ts >= ?1)
+    SELECT
+      (SELECT COUNT(DISTINCT device) FROM e WHERE name = 'app_open') AS opened,
+      (SELECT COUNT(DISTINCT device) FROM e WHERE name = 'onboarding_done') AS onboarded,
+      (SELECT COUNT(DISTINCT device) FROM e WHERE name = 'screen_view' AND json_extract(props, '$.screen') = 'nova') AS photo_screen,
+      (SELECT COUNT(DISTINCT device) FROM e WHERE name = 'photo_added') AS photo_added,
+      (SELECT COUNT(DISTINCT device) FROM e WHERE name = 'analysis_started') AS started,
+      (SELECT COUNT(DISTINCT device) FROM e WHERE name = 'analysis_succeeded') AS succeeded,
+      (SELECT COUNT(DISTINCT device) FROM e WHERE name = 'ficha_viewed') AS viewed,
+      (SELECT COUNT(DISTINCT device) FROM e WHERE name = 'feedback') AS feedback,
+      (SELECT COUNT(DISTINCT device) FROM (SELECT device FROM e WHERE name = 'analysis_started'
+         GROUP BY device HAVING COUNT(*) > 1)) AS repeat_users`,
+  install: `WITH e AS (SELECT device, name, props FROM events WHERE ts >= ?1)
+    SELECT
+      (SELECT COUNT(DISTINCT device) FROM e WHERE name = 'install_screen_shown') AS shown,
+      (SELECT COUNT(DISTINCT device) FROM e WHERE name = 'install_skipped') AS skipped,
+      (SELECT COUNT(DISTINCT device) FROM e WHERE name = 'install_prompt' AND json_extract(props, '$.outcome') = 'accepted') AS prompt_accepted,
+      (SELECT COUNT(DISTINCT device) FROM e WHERE name = 'install_prompt' AND json_extract(props, '$.outcome') = 'dismissed') AS prompt_dismissed,
+      (SELECT COUNT(DISTINCT device) FROM e WHERE name = 'app_installed'
+         OR (name = 'app_open' AND json_extract(props, '$.standalone') IN (1, 'true'))) AS installed`,
+  install_by_variant: `SELECT json_extract(props, '$.variant') AS variant, COUNT(DISTINCT device) AS devices
+    FROM events WHERE ts >= ?1 AND name = 'install_screen_shown' GROUP BY variant ORDER BY devices DESC`,
+  platforms: `SELECT IFNULL(json_extract(props, '$.platform'), '?') AS platform, COUNT(DISTINCT device) AS devices
+    FROM events WHERE ts >= ?1 AND name = 'app_open' GROUP BY platform ORDER BY devices DESC`,
+  versions: `SELECT IFNULL(v, '?') AS version, COUNT(*) AS devices FROM (
+      SELECT device, MAX(ts) AS last, app_version AS v FROM events WHERE name = 'app_open' GROUP BY device)
+    WHERE last >= ?1 GROUP BY version ORDER BY version DESC`,
+  daily: `SELECT substr(ts, 1, 10) AS day,
+      COUNT(DISTINCT device) AS active,
+      SUM(name = 'analysis_started') AS started,
+      SUM(name = 'analysis_succeeded') AS succeeded,
+      SUM(name = 'analysis_failed') AS failed,
+      SUM(name = 'client_error') AS client_errors
+    FROM events WHERE ts >= ?1 GROUP BY day ORDER BY day`,
+  errors: `SELECT name,
+      COALESCE(json_extract(props, '$.error_type'), '?') AS type,
+      COALESCE(json_extract(props, '$.stage'), json_extract(props, '$.screen'), '') AS stage,
+      COALESCE(json_extract(props, '$.http_status'), '') AS http,
+      substr(COALESCE(json_extract(props, '$.detail'), json_extract(props, '$.message'), ''), 1, 120) AS detail,
+      COUNT(*) AS n, COUNT(DISTINCT device) AS devices, MAX(ts) AS last
+    FROM events WHERE ts >= ?1 AND name IN ('analysis_failed', 'client_error')
+    GROUP BY 1, 2, 3, 4 ORDER BY n DESC LIMIT 30`,
+  cancelled: `SELECT IFNULL(json_extract(props, '$.stage'), '?') AS stage, COUNT(*) AS n
+    FROM events WHERE ts >= ?1 AND name = 'analysis_cancelled' GROUP BY stage ORDER BY n DESC`,
+  review: `SELECT
+      CASE WHEN json_extract(props, '$.review_decision') IS NOT NULL THEN json_extract(props, '$.review_decision')
+           WHEN json_extract(props, '$.review_error') IS NOT NULL THEN 'review_failed'
+           ELSE 'no_review' END AS decision,
+      COUNT(*) AS n
+    FROM events WHERE ts >= ?1 AND name = 'analysis_succeeded' GROUP BY decision ORDER BY n DESC`,
+  confidence: `SELECT IFNULL(json_extract(props, '$.confidence'), '?') AS confidence, COUNT(*) AS n
+    FROM events WHERE ts >= ?1 AND name = 'analysis_succeeded' GROUP BY confidence`,
+  held: `SELECT IFNULL(json_extract(props, '$.held'), 'none') AS held, COUNT(*) AS n
+    FROM events WHERE ts >= ?1 AND name = 'analysis_started' GROUP BY held ORDER BY n DESC`,
+  wines: `SELECT ts, json_extract(props, '$.wine') AS wine, json_extract(props, '$.producer') AS producer,
+      json_extract(props, '$.vintage') AS vintage, json_extract(props, '$.tier') AS tier,
+      json_extract(props, '$.confidence') AS confidence, json_extract(props, '$.review_decision') AS decision,
+      json_extract(props, '$.action') AS action,
+      ROUND(json_extract(props, '$.latency_ms') / 1000.0, 0) AS seconds, json_extract(props, '$.searches') AS searches
+    FROM events WHERE ts >= ?1 AND name = 'analysis_succeeded' ORDER BY ts DESC LIMIT 60`,
+  feedback: `SELECT ts, json_extract(props, '$.rating') AS rating, json_extract(props, '$.wine') AS wine,
+      json_extract(props, '$.vintage') AS vintage, json_extract(props, '$.confidence') AS confidence,
+      json_extract(props, '$.comment') AS comment
+    FROM events WHERE ts >= ?1 AND name = 'feedback' ORDER BY ts DESC LIMIT 50`,
+  cost: `SELECT COUNT(*) AS analyses, ROUND(SUM(cost_usd), 3) AS usd, ROUND(AVG(cost_usd), 3) AS avg_usd,
+      ROUND(MAX(cost_usd), 3) AS max_usd, SUM(reviews > 0) AS reviewed, SUM(deepened) AS deepened,
+      SUM(searches) AS searches
+    FROM analyses WHERE created_at >= ?2`,
+  cost_month: `SELECT ROUND(IFNULL(SUM(cost_usd), 0), 3) AS usd, COUNT(*) AS analyses
+    FROM analyses WHERE month = strftime('%Y-%m', 'now')`,
+  cost_daily: `SELECT substr(created_at, 1, 10) AS day, ROUND(SUM(cost_usd), 3) AS usd, COUNT(*) AS analyses
+    FROM analyses WHERE created_at >= ?2 GROUP BY day ORDER BY day`,
+};
+
+async function adminStats(request, env, cors, url) {
+  const expected = env.ADMIN_TOKEN || '';
+  if (expected.length < 24) return json({ error: 'admin_disabled' }, 503, cors);
+  if (!sameToken(request.headers.get('x-admin-token') || '', expected)) return json({ error: 'forbidden' }, 403, cors);
+
+  const days = Math.max(0, Math.min(365, parseInt(url.searchParams.get('days') || '0', 10) || 0));
+  const since = days ? new Date(Date.now() - days * 864e5) : new Date(0);
+  const sinceIso = since.toISOString();
+  const sinceSql = sinceIso.slice(0, 19).replace('T', ' ');
+
+  const names = Object.keys(STATS_QUERIES);
+  const results = await env.DB.batch(
+    names.map((k) => {
+      const q = STATS_QUERIES[k];
+      const stmt = env.DB.prepare(q);
+      if (q.includes('?2')) return stmt.bind(sinceIso, sinceSql);
+      if (q.includes('?1')) return stmt.bind(sinceIso);
+      return stmt;
+    }),
+  );
+  const out = { generated_at: new Date().toISOString(), days, budget_eur: Number(env.MONTHLY_BUDGET_EUR || 45), usd_to_eur: Number(env.USD_TO_EUR || 0.87) };
+  names.forEach((k, i) => {
+    out[k] = results[i].results || [];
+  });
+  return json(out, 200, { ...cors, 'cache-control': 'no-store' });
 }

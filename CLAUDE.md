@@ -44,6 +44,7 @@ Telemóvel (PWA, GitHub Pages)  ──HTTPS──▶  Cloudflare Worker  ──�
 | Falha da revisão | A ficha do Sonnet é entregue com credibilidade no máximo média | Uma falha do revisor não deve deitar fora uma análise paga. |
 | Parecer no ecrã (4 dez. 2026) | O texto do revisor não aparece na ficha. O utilizador vê só a credibilidade e as correções aplicadas; com `insufficient`, um aviso fixo substitui o veredicto | O texto do revisor confundia o utilizador e não acrescentava nada. O parecer fica guardado em `ficha.review` para telemetria e depuração. |
 | Tempo com o utilizador | Chips: dias, < 6 meses, 6-12 meses, 1-3 anos, +3 anos (só este abre um campo de anos) | A maioria compra e pesquisa logo. Cinco chips não poluem o ecrã como dois campos numéricos. |
+| Dashboard (4 dez. 2026) | Página estática no GitHub Pages + `GET /admin/stats` no Worker, protegido pelo secret `ADMIN_TOKEN`; as agregações correm em SQL no D1 | Dados sempre atuais sem ferramenta externa. O token separa o acesso de administração do código de grupo, que é público. |
 | Fora do MVP | Partilha nativa, modo claro, multi-garrafa, sync, pairing, freemium | Ficam para a fase 2. |
 
 ## Mapa de ficheiros
@@ -68,11 +69,12 @@ Telemóvel (PWA, GitHub Pages)  ──HTTPS──▶  Cloudflare Worker  ──�
 | `worker/src/review_prompt.js` | System prompt e schema JSON do enólogo-chefe (revisor) |
 | `worker/migrations/` | Migrações D1 para bases já criadas (`npm run db:migrate`) |
 | `worker/schema.sql`, `worker/queries.sql` | Tabelas D1 e queries de acompanhamento |
+| `dashboard.html`, `js/dashboard.js` | Dashboard do piloto (funil, instalação, custo, erros, vinhos, feedback). Lê `GET /admin/stats` com o token de administração. Fora do `APP_SHELL`. |
 | `docs/DEPLOY.md` | Passo a passo de publicação e operação |
 
 ## Eventos de telemetria
 
-`app_open` (standalone, platform, lang, bottles) · `install_screen_shown` (variant) · `install_skipped` · `install_prompt` (outcome) · `app_installed` · `onboarding_done` · `analysis_started` (retry, lang, has_context, held) · `analysis_succeeded` (latency_ms, searches, wine, producer, vintage, tier, confidence, draft_confidence, review_decision, review_rounds, review_error, action, warnings, model) · `analysis_failed` (error_type, stage, http_status, detail, elapsed_ms) · `analysis_cancelled` (stage) · `analysis_redo` · `analysis_retry` · `ficha_viewed` · `feedback` (rating, comment, wine, vintage, confidence, window) · `bottle_drunk` · `bottle_deleted` · `quota_hit` · `budget_hit` · `lang_changed` · `export` · `delete_all` · `link_copied` · `storage_migrated` · `client_error` (error_type, message, screen).
+`app_open` (standalone, platform, lang, bottles) · `screen_view` (screen, from) · `photo_added` (kb, retake) · `install_screen_shown` (variant) · `install_skipped` · `install_prompt` (outcome) · `app_installed` · `onboarding_done` · `analysis_started` (retry, lang, has_context, held) · `analysis_succeeded` (latency_ms, searches, wine, producer, vintage, tier, confidence, draft_confidence, review_decision, review_rounds, review_error, action, warnings, model) · `analysis_failed` (error_type, stage, http_status, detail, elapsed_ms) · `analysis_cancelled` (stage) · `analysis_redo` · `analysis_retry` · `ficha_viewed` · `feedback` (rating, comment, wine, vintage, confidence, window) · `bottle_drunk` · `bottle_deleted` · `quota_hit` · `budget_hit` · `lang_changed` · `export` · `delete_all` · `link_copied` · `storage_migrated` · `client_error` (error_type, message, screen).
 
 O custo e os tokens de cada análise ficam na tabela `analyses`, escrita pelo Worker, com `reviews` e `deepened` para o fluxo de revisão.
 
