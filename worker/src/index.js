@@ -514,7 +514,21 @@ function sameToken(a, b) {
 }
 
 // Todas as agregações correm no D1 (SQL); o Worker só junta os resultados.
-// ?1 = início do período nos eventos (ISO do cliente), ?2 = início nas análises.
+// Consultas aos eventos: ?1 = início do período (ISO do cliente), ?2 = 1 para
+// excluir dispositivos sem pessoa, ?3 = JSON com códigos (8 caracteres) a excluir.
+// Consultas às análises (custo): ?1 = início do período no formato do D1.
+
+// Dispositivos sem pessoa: marcados como automáticos pelo app (v2.1.4+) ou que
+// nunca passaram do primeiro ecrã com o browser noutra língua que não português
+// (o padrão dos verificadores de links quando o URL é partilhado).
+const NO_PERSON = `SELECT device FROM events WHERE name = 'app_open' AND json_extract(props, '$.bot') = 1
+  UNION
+  SELECT device FROM events GROUP BY device
+  HAVING SUM(name NOT IN ('app_open', 'install_screen_shown', 'client_error', 'screen_view')) = 0
+     AND SUM(name = 'app_open' AND json_extract(props, '$.lang') LIKE 'pt%') = 0`;
+const KEEP = `(?2 = 0 OR device NOT IN (${NO_PERSON})) AND substr(device, 1, 8) NOT IN (SELECT value FROM json_each(?3))`;
+const ANALYSES_QUERIES = new Set(['cost', 'cost_daily']);
+
 const STATS_QUERIES = {
   kpis: `SELECT
       COUNT(DISTINCT device) AS devices,
@@ -531,20 +545,30 @@ const STATS_QUERIES = {
       SUM(name = 'feedback' AND json_extract(props, '$.rating') = 'down') AS thumbs_down,
       SUM(name = 'client_error') AS client_errors,
       ROUND(AVG(CASE WHEN name = 'analysis_succeeded' THEN json_extract(props, '$.latency_ms') END) / 1000.0, 1) AS latency_s
-    FROM events WHERE ts >= ?1`,
-  funnel: `WITH e AS (SELECT device, name, props FROM events WHERE ts >= ?1)
+    FROM events WHERE ts >= ?1 AND ${KEEP}`,
+  // Funil cumulativo: cada dispositivo conta até à etapa mais avançada que
+  // atingiu, e conta também em todas as anteriores (quem pediu uma análise
+  // passou obrigatoriamente pelo ecrã da foto, mesmo sem esse evento).
+  funnel: `WITH e AS (SELECT device, name, props FROM events WHERE ts >= ?1 AND ${KEEP}),
+    s AS (SELECT device, MAX(CASE
+        WHEN name = 'feedback' THEN 7
+        WHEN name = 'analysis_succeeded' THEN 6
+        WHEN name IN ('analysis_started', 'analysis_failed', 'analysis_cancelled') THEN 5
+        WHEN name = 'photo_added' THEN 4
+        WHEN name = 'screen_view' AND json_extract(props, '$.screen') IN ('nova', 'analyzing') THEN 3
+        WHEN name = 'onboarding_done' THEN 2
+        ELSE 1 END) AS step
+      FROM e GROUP BY device)
     SELECT
-      (SELECT COUNT(DISTINCT device) FROM e WHERE name = 'app_open') AS opened,
-      (SELECT COUNT(DISTINCT device) FROM e WHERE name = 'onboarding_done') AS onboarded,
-      (SELECT COUNT(DISTINCT device) FROM e WHERE name = 'screen_view' AND json_extract(props, '$.screen') = 'nova') AS photo_screen,
-      (SELECT COUNT(DISTINCT device) FROM e WHERE name = 'photo_added') AS photo_added,
-      (SELECT COUNT(DISTINCT device) FROM e WHERE name = 'analysis_started') AS started,
-      (SELECT COUNT(DISTINCT device) FROM e WHERE name = 'analysis_succeeded') AS succeeded,
+      SUM(step >= 1) AS opened, SUM(step >= 2) AS onboarded, SUM(step >= 3) AS photo_screen,
+      SUM(step >= 4) AS photo_added, SUM(step >= 5) AS started, SUM(step >= 6) AS succeeded,
+      SUM(step >= 7) AS feedback,
       (SELECT COUNT(DISTINCT device) FROM e WHERE name = 'ficha_viewed') AS viewed,
-      (SELECT COUNT(DISTINCT device) FROM e WHERE name = 'feedback') AS feedback,
-      (SELECT COUNT(DISTINCT device) FROM (SELECT device FROM e WHERE name = 'analysis_started'
-         GROUP BY device HAVING COUNT(*) > 1)) AS repeat_users`,
-  install: `WITH e AS (SELECT device, name, props FROM events WHERE ts >= ?1)
+      (SELECT COUNT(*) FROM (SELECT device FROM e WHERE name = 'analysis_started'
+         GROUP BY device HAVING COUNT(*) > 1)) AS repeat_users
+    FROM s`,
+  devices_all: `SELECT COUNT(DISTINCT device) AS n FROM events WHERE ts >= ?1`,
+  install: `WITH e AS (SELECT device, name, props FROM events WHERE ts >= ?1 AND ${KEEP})
     SELECT
       (SELECT COUNT(DISTINCT device) FROM e WHERE name = 'install_screen_shown') AS shown,
       (SELECT COUNT(DISTINCT device) FROM e WHERE name = 'install_skipped') AS skipped,
@@ -553,11 +577,11 @@ const STATS_QUERIES = {
       (SELECT COUNT(DISTINCT device) FROM e WHERE name = 'app_installed'
          OR (name = 'app_open' AND json_extract(props, '$.standalone') IN (1, 'true'))) AS installed`,
   install_by_variant: `SELECT json_extract(props, '$.variant') AS variant, COUNT(DISTINCT device) AS devices
-    FROM events WHERE ts >= ?1 AND name = 'install_screen_shown' GROUP BY variant ORDER BY devices DESC`,
+    FROM events WHERE ts >= ?1 AND ${KEEP} AND name = 'install_screen_shown' GROUP BY variant ORDER BY devices DESC`,
   platforms: `SELECT IFNULL(json_extract(props, '$.platform'), '?') AS platform, COUNT(DISTINCT device) AS devices
-    FROM events WHERE ts >= ?1 AND name = 'app_open' GROUP BY platform ORDER BY devices DESC`,
+    FROM events WHERE ts >= ?1 AND ${KEEP} AND name = 'app_open' GROUP BY platform ORDER BY devices DESC`,
   versions: `SELECT IFNULL(v, '?') AS version, COUNT(*) AS devices FROM (
-      SELECT device, MAX(ts) AS last, app_version AS v FROM events WHERE name = 'app_open' GROUP BY device)
+      SELECT device, MAX(ts) AS last, app_version AS v FROM events WHERE name = 'app_open' AND ${KEEP} GROUP BY device)
     WHERE last >= ?1 GROUP BY version ORDER BY version DESC`,
   daily: `SELECT substr(ts, 1, 10) AS day,
       COUNT(DISTINCT device) AS active,
@@ -565,45 +589,45 @@ const STATS_QUERIES = {
       SUM(name = 'analysis_succeeded') AS succeeded,
       SUM(name = 'analysis_failed') AS failed,
       SUM(name = 'client_error') AS client_errors
-    FROM events WHERE ts >= ?1 GROUP BY day ORDER BY day`,
+    FROM events WHERE ts >= ?1 AND ${KEEP} GROUP BY day ORDER BY day`,
   errors: `SELECT name,
       COALESCE(json_extract(props, '$.error_type'), '?') AS type,
       COALESCE(json_extract(props, '$.stage'), json_extract(props, '$.screen'), '') AS stage,
       COALESCE(json_extract(props, '$.http_status'), '') AS http,
       substr(COALESCE(json_extract(props, '$.detail'), json_extract(props, '$.message'), ''), 1, 120) AS detail,
       COUNT(*) AS n, COUNT(DISTINCT device) AS devices, MAX(ts) AS last
-    FROM events WHERE ts >= ?1 AND name IN ('analysis_failed', 'client_error')
+    FROM events WHERE ts >= ?1 AND ${KEEP} AND name IN ('analysis_failed', 'client_error')
     GROUP BY 1, 2, 3, 4 ORDER BY n DESC LIMIT 30`,
   cancelled: `SELECT IFNULL(json_extract(props, '$.stage'), '?') AS stage, COUNT(*) AS n
-    FROM events WHERE ts >= ?1 AND name = 'analysis_cancelled' GROUP BY stage ORDER BY n DESC`,
+    FROM events WHERE ts >= ?1 AND ${KEEP} AND name = 'analysis_cancelled' GROUP BY stage ORDER BY n DESC`,
   review: `SELECT
       CASE WHEN json_extract(props, '$.review_decision') IS NOT NULL THEN json_extract(props, '$.review_decision')
            WHEN json_extract(props, '$.review_error') IS NOT NULL THEN 'review_failed'
            ELSE 'no_review' END AS decision,
       COUNT(*) AS n
-    FROM events WHERE ts >= ?1 AND name = 'analysis_succeeded' GROUP BY decision ORDER BY n DESC`,
+    FROM events WHERE ts >= ?1 AND ${KEEP} AND name = 'analysis_succeeded' GROUP BY decision ORDER BY n DESC`,
   confidence: `SELECT IFNULL(json_extract(props, '$.confidence'), '?') AS confidence, COUNT(*) AS n
-    FROM events WHERE ts >= ?1 AND name = 'analysis_succeeded' GROUP BY confidence`,
+    FROM events WHERE ts >= ?1 AND ${KEEP} AND name = 'analysis_succeeded' GROUP BY confidence`,
   held: `SELECT IFNULL(json_extract(props, '$.held'), 'none') AS held, COUNT(*) AS n
-    FROM events WHERE ts >= ?1 AND name = 'analysis_started' GROUP BY held ORDER BY n DESC`,
+    FROM events WHERE ts >= ?1 AND ${KEEP} AND name = 'analysis_started' GROUP BY held ORDER BY n DESC`,
   wines: `SELECT ts, json_extract(props, '$.wine') AS wine, json_extract(props, '$.producer') AS producer,
       json_extract(props, '$.vintage') AS vintage, json_extract(props, '$.tier') AS tier,
       json_extract(props, '$.confidence') AS confidence, json_extract(props, '$.review_decision') AS decision,
       json_extract(props, '$.action') AS action,
       ROUND(json_extract(props, '$.latency_ms') / 1000.0, 0) AS seconds, json_extract(props, '$.searches') AS searches
-    FROM events WHERE ts >= ?1 AND name = 'analysis_succeeded' ORDER BY ts DESC LIMIT 60`,
+    FROM events WHERE ts >= ?1 AND ${KEEP} AND name = 'analysis_succeeded' ORDER BY ts DESC LIMIT 60`,
   feedback: `SELECT ts, json_extract(props, '$.rating') AS rating, json_extract(props, '$.wine') AS wine,
       json_extract(props, '$.vintage') AS vintage, json_extract(props, '$.confidence') AS confidence,
       json_extract(props, '$.comment') AS comment
-    FROM events WHERE ts >= ?1 AND name = 'feedback' ORDER BY ts DESC LIMIT 50`,
+    FROM events WHERE ts >= ?1 AND ${KEEP} AND name = 'feedback' ORDER BY ts DESC LIMIT 50`,
   cost: `SELECT COUNT(*) AS analyses, ROUND(SUM(cost_usd), 3) AS usd, ROUND(AVG(cost_usd), 3) AS avg_usd,
       ROUND(MAX(cost_usd), 3) AS max_usd, SUM(reviews > 0) AS reviewed, SUM(deepened) AS deepened,
       SUM(searches) AS searches
-    FROM analyses WHERE created_at >= ?2`,
+    FROM analyses WHERE created_at >= ?1`,
   cost_month: `SELECT ROUND(IFNULL(SUM(cost_usd), 0), 3) AS usd, COUNT(*) AS analyses
     FROM analyses WHERE month = strftime('%Y-%m', 'now')`,
   cost_daily: `SELECT substr(created_at, 1, 10) AS day, ROUND(SUM(cost_usd), 3) AS usd, COUNT(*) AS analyses
-    FROM analyses WHERE created_at >= ?2 GROUP BY day ORDER BY day`,
+    FROM analyses WHERE created_at >= ?1 GROUP BY day ORDER BY day`,
 };
 
 async function adminStats(request, env, cors, url) {
@@ -616,17 +640,22 @@ async function adminStats(request, env, cors, url) {
   const sinceIso = since.toISOString();
   const sinceSql = sinceIso.slice(0, 19).replace('T', ' ');
 
+  const real = url.searchParams.get('real') === '0' ? 0 : 1;
+  const exclude = (url.searchParams.get('exclude') || '')
+    .split(',').map((x) => x.trim().toLowerCase()).filter((x) => /^[a-z0-9-]{8}$/.test(x)).slice(0, 20);
+  const excludeJson = JSON.stringify(exclude);
+
   const names = Object.keys(STATS_QUERIES);
   const results = await env.DB.batch(
     names.map((k) => {
-      const q = STATS_QUERIES[k];
-      const stmt = env.DB.prepare(q);
-      if (q.includes('?2')) return stmt.bind(sinceIso, sinceSql);
-      if (q.includes('?1')) return stmt.bind(sinceIso);
-      return stmt;
+      const stmt = env.DB.prepare(STATS_QUERIES[k]);
+      if (ANALYSES_QUERIES.has(k)) return stmt.bind(sinceSql);
+      if (k === 'cost_month') return stmt;
+      if (k === 'devices_all') return stmt.bind(sinceIso);
+      return stmt.bind(sinceIso, real, excludeJson);
     }),
   );
-  const out = { generated_at: new Date().toISOString(), days, budget_eur: Number(env.MONTHLY_BUDGET_EUR || 45), usd_to_eur: Number(env.USD_TO_EUR || 0.87) };
+  const out = { generated_at: new Date().toISOString(), days, real, exclude, budget_eur: Number(env.MONTHLY_BUDGET_EUR || 45), usd_to_eur: Number(env.USD_TO_EUR || 0.87) };
   names.forEach((k, i) => {
     out[k] = results[i].results || [];
   });
