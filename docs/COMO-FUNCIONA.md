@@ -39,7 +39,7 @@ São três peças, e cada uma tem um papel definido:
    - **corrigir**: o revisor ajusta perfil, janela, veredicto ou alertas;
    - **aprofundar**: o Sonnet faz até 3 pesquisas dirigidas pelos pedidos do revisor e há uma segunda e última revisão;
    - **informação insuficiente**: a ficha mostra um aviso claro, sem veredicto, e a janela aparece como estimativa não confirmada.
-7. A credibilidade mostrada é a do enólogo-chefe. Se a revisão falhar, a ficha do Sonnet é entregue com credibilidade no máximo média e a indicação de que não foi revista.
+7. O parecer do enólogo-chefe não aparece no ecrã: o utilizador vê só o resultado, ou seja, a credibilidade que ele atribuiu e as correções já aplicadas. Se a revisão falhar, a ficha do Sonnet é entregue com credibilidade no máximo média.
 8. O app valida e normaliza o JSON (schema v3) e guarda a ficha na adega local. Em paralelo, o Worker regista em D1 os tokens, as pesquisas e o custo de cada chamada.
 
 Estimativa com preços de tabela: cerca de 0,20 USD e 1 a 2 minutos por análise, até 0,45 USD e 3 minutos quando há aprofundamento. Ainda não está medida com o modelo real.

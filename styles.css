@@ -363,12 +363,10 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent-dim); }
 }
 
 /* Revisão do enólogo-chefe */
-.reviewed-tag { font-size: 12px; color: var(--accent); border: 1px solid var(--accent-dim); border-radius: 999px; padding: 3px 10px; }
 .h3-note { font-weight: 400; color: var(--text-dim); text-transform: none; letter-spacing: 0; font-size: 12px; }
 .insufficient-card { border: 1px solid var(--warning); background: rgba(251, 191, 36, 0.08); border-radius: 12px; padding: 14px 16px; margin: 16px 0 22px; }
 .insufficient-card .label { color: var(--warning); font-weight: 600; font-size: 14px; margin-bottom: 4px; }
 .insufficient-card .text { font-size: 14px; color: var(--text); }
-.review-card .content p { margin-bottom: 8px; }
 .plain-list { list-style: none; margin: 4px 0 0; }
 .plain-list li { font-size: 13.5px; color: var(--text-dim); padding: 3px 0 3px 16px; position: relative; }
 .plain-list li::before { content: "·"; position: absolute; left: 4px; color: var(--accent); }

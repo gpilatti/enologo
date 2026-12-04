@@ -69,8 +69,7 @@ await page.waitForSelector('#ficha.active', { timeout: 60000 });
 await page.screenshot({ path: `${out}/06-ficha.png`, fullPage: true });
 log('ficha title:', await page.textContent('#fichaContent h2'));
 log('window rel:', await page.textContent('.wv-rel'));
-log('badge:', await page.textContent('.confidence-badge'), '| reviewed tag:', await page.isVisible('.reviewed-tag'));
-log('review card:', (await page.textContent('#fichaContent .section:has(h3) >> nth=1')).slice(0, 160).replace(/\s+/g, ' '));
+log('badge:', await page.textContent('.confidence-badge'), '| review shown on screen:', await page.isVisible('.review-card, .reviewed-tag'));
 log('insufficient banner:', await page.isVisible('.insufficient-card'));
 log('deepen queries seen:', await page.locator('#anDeepenQueries li').count());
 
