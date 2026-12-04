@@ -765,19 +765,36 @@
     if (root.currentScreen === 'nova') updateAnalyzeButton();
   }
 
+  // Atualizações: aplicam-se sozinhas quando é seguro (sem análise a correr e
+  // fora do formulário e do ecrã de análise). Caso contrário aparece a barra.
+  var SAFE_TO_RELOAD = { adega: 1, ficha: 1, settings: 1, install: 1, onboarding: 1, limit: 1 };
+
+  function offerUpdate(reg) {
+    if (!reg || !reg.waiting || !navigator.serviceWorker.controller) return;
+    if (!state.running && (!root.currentScreen || SAFE_TO_RELOAD[root.currentScreen])) {
+      reg.waiting.postMessage('skipWaiting');
+    } else {
+      $('updateBar').hidden = false;
+    }
+  }
+
   function registerSW() {
     if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
     navigator.serviceWorker.register('sw.js').then(function (reg) {
+      // Uma versão nova pode ter sido instalada com o app em segundo plano:
+      // nesse caso já está à espera quando o app abre.
+      offerUpdate(reg);
       // Procurar atualizações sempre que o app volta ao primeiro plano: resolve
       // o problema do Safari continuar a servir a versão antiga.
       document.addEventListener('visibilitychange', function () {
-        if (document.visibilityState === 'visible') reg.update().catch(function () {});
+        if (document.visibilityState !== 'visible') return;
+        reg.update().catch(function () {}).then(function () { offerUpdate(reg); });
       });
       reg.addEventListener('updatefound', function () {
         var nw = reg.installing;
         if (!nw) return;
         nw.addEventListener('statechange', function () {
-          if (nw.state === 'installed' && navigator.serviceWorker.controller) $('updateBar').hidden = false;
+          if (nw.state === 'installed') offerUpdate(reg);
         });
       });
     }).catch(function (e) {
