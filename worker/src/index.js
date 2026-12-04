@@ -110,10 +110,17 @@ function num(v, fallback) {
   return Number.isFinite(n) ? n : fallback;
 }
 
-function limits(env) {
+// Dispositivos sem quota (o criador). Secret com IDs completos, separados por vírgula:
+// o ID é gerado no cliente, por isso uma lista pública deixava qualquer um copiá-lo.
+function unlimited(env, device) {
+  return !!device && (env.UNLIMITED_DEVICES || '').split(',').map((s) => s.trim()).includes(device);
+}
+
+function limits(env, device) {
+  const free = unlimited(env, device);
   return {
-    deviceQuota: num(env.DEVICE_MONTHLY_QUOTA, 10),
-    ipDaily: num(env.IP_DAILY_LIMIT, 20),
+    deviceQuota: free ? 1000 : num(env.DEVICE_MONTHLY_QUOTA, 10),
+    ipDaily: free ? Infinity : num(env.IP_DAILY_LIMIT, 20),
     budgetEur: num(env.MONTHLY_BUDGET_EUR, 45),
     usdToEur: num(env.USD_TO_EUR, 0.87),
   };
@@ -136,7 +143,7 @@ async function deviceUsed(env, device) {
 // ---------- /status ----------
 
 async function status(env, auth, cors) {
-  const lim = limits(env);
+  const lim = limits(env, auth.device);
   const [used, eur] = await Promise.all([deviceUsed(env, auth.device), spentEur(env)]);
   return json(
     {
@@ -152,7 +159,7 @@ async function status(env, auth, cors) {
 // ---------- /analyze ----------
 
 async function analyze(request, env, ctx, auth, cors) {
-  const lim = limits(env);
+  const lim = limits(env, auth.device);
   const analysisId = (request.headers.get('x-analysis-id') || '').trim();
   if (!/^[a-zA-Z0-9-]{8,64}$/.test(analysisId)) return json({ error: 'invalid_analysis_id' }, 400, cors);
 

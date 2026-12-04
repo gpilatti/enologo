@@ -28,7 +28,7 @@ Telemóvel (PWA, GitHub Pages)  ──HTTPS──▶  Cloudflare Worker  ──�
 |---|---|---|
 | Chave API | Proxy em Cloudflare Worker, sem BYOK | Uma chave num site público é raspada em horas e revogada pela Anthropic. O BYOK afastava os testers. |
 | Acesso | Código de grupo (`?c=` ou o default em `config.js`) + ID anónimo por dispositivo | Não se gerem convites individuais num grupo de WhatsApp. O código é um interruptor rotativo, não um segredo. |
-| Quotas | 10 análises por dispositivo por mês, 20 por IP por dia, aviso e bloqueio aos 45 EUR, limite duro de 50 EUR na consola Anthropic | Num piloto, o teto global protege mais do que a quota individual. |
+| Quotas | 10 análises por dispositivo por mês, 20 por IP por dia, aviso e bloqueio aos 45 EUR, limite duro de 50 EUR na consola Anthropic. Dispositivos no secret `UNLIMITED_DEVICES` (IDs completos) ficam sem quota nem limite por IP, mas não fogem ao teto. | Num piloto, o teto global protege mais do que a quota individual. |
 | Retry | Repetir uma análise falhada reutiliza o `analysis_id` (até 3 pedidos) e não gasta quota. "Refazer" com a mesma foto gasta. | Uma falha técnica não deve penalizar o tester. |
 | Modelo | Definido no Worker (`MODEL`, hoje `claude-sonnet-5-5`, effort `medium`) | Ninguém no grupo quer escolher modelo, e se o cliente escolhesse alguém podia forçar o Opus. |
 | Nativo vs PWA | Só PWA | App Store e Play custam tempo e dinheiro antes de haver validação. O Capacitor fica como passo posterior. |

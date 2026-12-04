@@ -50,6 +50,12 @@ Opcional, para o dashboard do piloto (`dashboard.html`): um token de administra�
 npx wrangler secret put ADMIN_TOKEN
 ```
 
+Opcional, para dispositivos sem quota (o teu telemóvel): os IDs completos separados por vírgula. O código de 8 caracteres nas Definições é o início do ID; o ID completo encontra-se no D1 com `SELECT DISTINCT device FROM events WHERE device LIKE 'xxxxxxxx%'`. Estes dispositivos ficam sem quota mensal nem limite por IP, mas continuam sujeitos ao teto de orçamento. O ID mora no localStorage: limpar os dados do site, ou instalar o app no iOS (armazenamento separado do Safari), gera outro.
+
+```bash
+npx wrangler secret put UNLIMITED_DEVICES
+```
+
 Publicar:
 
 ```bash
