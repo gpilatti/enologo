@@ -13,7 +13,7 @@
 <style>
 :root {
   --bg: #0F0F10; --card: #1A1A1C; --card-raised: #242428; --border: #2E2E33;
-  --grid: #26262B; --text: #F2F2F4; --text-dim: #9A9AA0; --text-faint: #6E6E76;
+  --grid: #26262B; --text: #F2F2F4; --text-dim: #9A9AA0; --text-faint: #85858D;
   --accent: #D4A857; --accent-soft: rgba(212, 168, 87, 0.16);
   --good: #4ADE80; --warn: #FBBF24; --bad: #F87171;
   --serif: "Cormorant Garamond", Georgia, serif;
@@ -67,11 +67,19 @@ section.card + section.card { margin-top: 12px; }
 /* gráfico diário */
 .chart { position: relative; }
 .chart svg { display: block; width: 100%; height: 180px; overflow: visible; }
-.chart .axis { fill: var(--text-faint); font-size: 10.5px; font-family: var(--sans); }
-.tip { position: absolute; pointer-events: none; background: var(--card-raised); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px; white-space: nowrap; transform: translate(-50%, -100%); }
+.chart .axis { position: relative; height: 18px; margin-top: 4px; color: var(--text-faint); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.chart .axis span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.chart .ymax { position: absolute; left: 0; top: -2px; color: var(--text-faint); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.tip { position: absolute; z-index: 2; top: calc(100% + 6px); pointer-events: none; background: var(--card-raised); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px; white-space: nowrap; transform: translateX(-50%); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
 .tip b { display: block; margin-bottom: 2px; }
 /* tabelas */
-.tbl-wrap { overflow-x: auto; }
+.tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+@media (max-width: 560px) {
+  .tbl-wrap td { white-space: nowrap; }
+  .tbl-wrap td:last-child { white-space: normal; min-width: 200px; }
+  .hb { grid-template-columns: minmax(0, 120px) 1fr 36px; }
+  .hb > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
 table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 th { text-align: left; color: var(--text-faint); font-weight: 500; padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 td { padding: 7px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
@@ -95,6 +103,10 @@ tr:hover td { background: var(--card-raised); }
 .login input { width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text); font: inherit; padding: 10px 12px; border-radius: 10px; margin: 12px 0; }
 .login .btn { background: var(--accent); color: #1a1408; border: 0; font-weight: 600; padding: 10px 16px; }
 .err { color: var(--bad); font-size: 13px; margin-top: 10px; }
+::selection { background: var(--accent-soft); color: var(--text); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input { caret-color: var(--accent); }
+input:focus { outline: none; border-color: var(--accent); }
 </style>
 </head>
 <body>
