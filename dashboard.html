@@ -86,6 +86,11 @@ tr:hover td { background: var(--card-raised); }
 .budget i { display: block; height: 100%; background: var(--accent); }
 .budget.warn i { background: var(--warn); }
 /* login */
+.filters { margin-bottom: 12px; }
+.chk { display: flex; gap: 8px; align-items: center; font-size: 13px; cursor: pointer; }
+.chk input { accent-color: var(--accent); width: 16px; height: 16px; }
+.excl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; font-size: 13px; }
+.excl input { flex: 1 1 240px; min-width: 0; background: var(--bg); border: 1px solid var(--border); color: var(--text); font: inherit; padding: 7px 10px; border-radius: 8px; }
 .login { max-width: 420px; margin: 12vh auto 0; }
 .login input { width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text); font: inherit; padding: 10px 12px; border-radius: 10px; margin: 12px 0; }
 .login .btn { background: var(--accent); color: #1a1408; border: 0; font-weight: 600; padding: 10px 16px; }
@@ -123,11 +128,22 @@ tr:hover td { background: var(--card-raised); }
       </div>
     </header>
 
+    <div class="card filters">
+      <label class="chk"><input type="checkbox" id="realToggle" checked> Só pessoas (exclui robôs e verificadores de links)</label>
+      <form id="excludeForm" class="excl" autocomplete="off">
+        <label for="excludeInput">Excluir dispositivos</label>
+        <input id="excludeInput" placeholder="códigos de 8 caracteres, separados por vírgulas">
+        <button class="btn" type="submit">Aplicar</button>
+      </form>
+      <p class="note" id="filterNote" style="margin:8px 0 0"></p>
+      <p class="note" style="margin:2px 0 0">O código de cada telemóvel aparece no app em Definições, ao lado da versão. Usa-o para tirar os teus testes dos números.</p>
+    </div>
+
     <div class="grid kpis" id="kpis"></div>
 
     <section class="card">
       <h2>Funil do utilizador</h2>
-      <p class="note">Dispositivos distintos que chegaram a cada etapa no período. Cada barra compara com a primeira etapa; o aviso a amarelo é quem parou entre duas etapas. A instalação está à parte porque é opcional.</p>
+      <p class="note">Dispositivos distintos no período, contados até à etapa mais avançada a que chegaram: quem pediu uma análise conta também nas etapas anteriores. O aviso a amarelo é quem parou entre duas etapas. A instalação está à parte porque é opcional.</p>
       <div class="funnel" id="funnel"></div>
     </section>
 

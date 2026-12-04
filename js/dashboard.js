@@ -6,6 +6,8 @@
   var CFG = window.ENOLOGO_CONFIG;
   var TOKEN_KEY = 'enologo_admin_token';
   var DAYS_KEY = 'enologo_admin_days';
+  var REAL_KEY = 'enologo_admin_real';
+  var EXCL_KEY = 'enologo_admin_exclude';
   var $ = function (id) { return document.getElementById(id); };
 
   var LABELS = {
@@ -32,13 +34,16 @@
     return d.toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   }
   function token() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
+  function real() { try { return localStorage.getItem(REAL_KEY) !== '0'; } catch (e) { return true; } }
+  function excluded() { try { return localStorage.getItem(EXCL_KEY) || ''; } catch (e) { return ''; } }
   function days() { try { var v = localStorage.getItem(DAYS_KEY); return v == null ? 0 : Number(v); } catch (e) { return 0; } }
 
   // ---------- dados ----------
 
   function load() {
     $('updated').textContent = 'A carregar…';
-    return fetch(CFG.API_BASE + '/admin/stats?days=' + days(), { headers: { 'x-admin-token': token() }, cache: 'no-store' })
+    var qs = '?days=' + days() + '&real=' + (real() ? 1 : 0) + '&exclude=' + encodeURIComponent(excluded());
+    return fetch(CFG.API_BASE + '/admin/stats' + qs, { headers: { 'x-admin-token': token() }, cache: 'no-store' })
       .then(function (r) {
         if (r.status === 403) throw new Error('forbidden');
         if (r.status === 503) throw new Error('admin_disabled');
@@ -93,7 +98,6 @@
       ['Tirou ou escolheu a foto', f.photo_added],
       ['Pediu a análise', f.started],
       ['Recebeu a ficha', f.succeeded],
-      ['Abriu uma ficha na adega', f.viewed],
       ['Deu feedback 👍/👎', f.feedback],
     ];
     var top = steps[0][1] || 0;
@@ -103,6 +107,7 @@
       3: 'chegaram ao ecrã da foto mas não tiraram foto',
       4: 'tiraram foto mas não pediram a análise',
       5: 'pediram a análise mas nunca receberam uma ficha',
+      6: 'receberam a ficha mas não deram feedback',
     };
     var html = steps.map(function (s, i) {
       var v = s[1] || 0;
@@ -116,7 +121,7 @@
         '<span class="lbl">' + esc(s[0]) + '</span><span class="bar"><i style="width:' + w.toFixed(1) + '%"></i></span>' +
         '<span class="num">' + num(v) + '<small>' + pct(v, top) + vsPrev + '</small></span>' + drop + '</div>';
     }).join('');
-    html += '<p class="note" style="margin:10px 0 0">Fizeram mais de uma análise: <b>' + num(f.repeat_users) + '</b> dispositivos. As etapas "ecrã da foto" e "foto" só existem a partir da versão 2.1.3; antes disso aparecem a zero.</p>';
+    html += '<p class="note" style="margin:10px 0 0">Fizeram mais de uma análise: <b>' + num(f.repeat_users) + '</b> dispositivos. Voltaram a abrir uma ficha na adega: <b>' + num(f.viewed) + '</b>.</p>';
     $('funnel').innerHTML = html;
   }
 
@@ -258,6 +263,9 @@
       { t: 'Credibilidade', f: function (r) { return pill(r.confidence, label('confidence', r.confidence)); } },
       { t: 'Comentário', f: function (r) { return esc(r.comment); } },
     ], d.feedback, 'Ainda sem feedback no período.');
+    var all = (d.devices_all[0] || {}).n || 0;
+    var hidden = all - (k.devices || 0);
+    $('filterNote').textContent = hidden > 0 ? hidden + ' de ' + all + ' dispositivos excluídos (robôs e dispositivos excluídos por ti).' : 'Nenhum dispositivo excluído.';
     $('updated').textContent = 'Atualizado às ' + new Date(d.generated_at).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }) +
       ' · ' + (d.days ? 'últimos ' + (d.days === 1 ? '24 h' : d.days + ' dias') : 'desde o início');
   }
@@ -274,6 +282,8 @@
   function showDash() {
     $('login').hidden = true;
     $('dash').hidden = false;
+    $('realToggle').checked = real();
+    $('excludeInput').value = excluded();
     markPeriod();
     load();
   }
@@ -301,6 +311,17 @@
     load();
   });
   $('refresh').addEventListener('click', load);
+  $('realToggle').addEventListener('change', function () {
+    try { localStorage.setItem(REAL_KEY, this.checked ? '1' : '0'); } catch (err) {}
+    load();
+  });
+  $('excludeForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var v = $('excludeInput').value.toLowerCase().split(/[\s,;]+/).filter(function (x) { return /^[a-z0-9-]{8}$/.test(x); }).join(',');
+    $('excludeInput').value = v;
+    try { localStorage.setItem(EXCL_KEY, v); } catch (err) {}
+    load();
+  });
   $('logout').addEventListener('click', function () {
     try { localStorage.removeItem(TOKEN_KEY); } catch (err) {}
     showLogin();

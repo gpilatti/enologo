@@ -75,6 +75,9 @@
           platform: Install.platform(),
           lang: I18N.lang,
           bottles: state.bottles.length,
+          // Verificadores de links e testes automáticos abrem o app num browser
+          // sem pessoa: o dashboard exclui estes dispositivos.
+          bot: isAutomated() ? 1 : 0,
         });
         var onboarded = false;
         try { onboarded = localStorage.getItem('enologo_onboarded') === '1'; } catch (e) {}
@@ -727,8 +730,14 @@
 
   // ---------- definições ----------
 
+  function isAutomated() {
+    var ua = navigator.userAgent || '';
+    return !!(navigator.webdriver || /HeadlessChrome|Lighthouse|bot\b|crawler|spider|preview/i.test(ua));
+  }
+
   function renderSettings() {
     markLangChips();
+    $('deviceCode').textContent = EnologoAPI.deviceId().slice(0, 8);
     $('settingsBottles').textContent = t('bottles_saved', { n: state.bottles.length });
     $('settingsQuota').textContent = state.quota ? t('quota_left', { n: state.quota.remaining, max: state.quota.limit }) : '';
     $('installFromSettings').hidden = Install.isStandalone();
