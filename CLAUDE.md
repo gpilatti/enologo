@@ -41,7 +41,8 @@ Telemóvel (PWA, GitHub Pages)  ──HTTPS──▶  Cloudflare Worker  ──�
 | Prompt caching | `cache_control` no system prompt | O prompt é fixo, e o caching corta o custo das iterações de pesquisa. |
 | Revisão (3 dez. 2026) | Um enólogo-chefe (Opus 5.5, effort `high`, sem ferramentas, JSON com schema) revê o rascunho do Sonnet antes de o utilizador o ver. Decide `approve`, `revise`, `deepen` ou `insufficient` e é ele que fixa a credibilidade. Com `deepen`, o Sonnet faz até 3 pesquisas dirigidas e há uma 2.a revisão, a última. | O criador quer credibilidade julgada por quem conhece o vinho, mesmo com mais custo. Preferimos admitir falta de informação a inventar uma janela. |
 | Orquestração da revisão | No cliente (`app.js`), com o Worker a impor a ordem (`reviews`, `deepened` no D1) | O plano grátis do Workers tem 10 ms de CPU por pedido; esperar por 3 chamadas em série dentro do Worker não cabe. |
-| Falha da revisão | A ficha do Sonnet é entregue com credibilidade no máximo média e a indicação "não revista" | Uma falha do revisor não deve deitar fora uma análise paga. |
+| Falha da revisão | A ficha do Sonnet é entregue com credibilidade no máximo média | Uma falha do revisor não deve deitar fora uma análise paga. |
+| Parecer no ecrã (4 dez. 2026) | O texto do revisor não aparece na ficha. O utilizador vê só a credibilidade e as correções aplicadas; com `insufficient`, um aviso fixo substitui o veredicto | O texto do revisor confundia o utilizador e não acrescentava nada. O parecer fica guardado em `ficha.review` para telemetria e depuração. |
 | Tempo com o utilizador | Chips: dias, < 6 meses, 6-12 meses, 1-3 anos, +3 anos (só este abre um campo de anos) | A maioria compra e pesquisa logo. Cinco chips não poluem o ecrã como dois campos numéricos. |
 | Fora do MVP | Partilha nativa, modo claro, multi-garrafa, sync, pairing, freemium | Ficam para a fase 2. |
 

@@ -39,7 +39,7 @@ There are three pieces, each with a clear role:
    - **revise**: the reviewer adjusts the profile, window, verdict or warnings;
    - **deepen**: Sonnet runs up to 3 searches driven by the reviewer's requests, followed by a second and final review;
    - **insufficient**: the card shows a clear notice with no verdict, and the window is marked as an unconfirmed estimate.
-7. The credibility shown is the head sommelier's. If the review fails, the Sonnet card is delivered with credibility capped at medium and a note that it was not reviewed.
+7. The head sommelier's opinion is not shown on screen: the user only sees its outcome, the credibility it assigned and the corrections already applied. If the review fails, the Sonnet card is delivered with credibility capped at medium.
 8. The app validates and normalises the JSON (schema v3) and saves the card in the local cellar. In parallel, the Worker records tokens, searches and cost for each call in D1.
 
 Estimate at list prices: about 0.20 USD and 1 to 2 minutes per analysis, up to 0.45 USD and 3 minutes with deepening. Not yet measured with the real model.

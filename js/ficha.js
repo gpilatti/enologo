@@ -113,26 +113,6 @@
   function confLabel(c) { return t('conf_' + c); }
 
   // Cartão com o parecer do enólogo-chefe. Fichas antigas (sem revisão) não o mostram.
-  function reviewSection(rv, insufficient) {
-    if (!rv) return '';
-    if (rv.status === 'unavailable') {
-      return '<div class="section"><h3>' + esc(t('review_title')) + '</h3><div class="content dim"><p>' + esc(t('review_unavailable')) + '</p></div></div>';
-    }
-    var hasIssues = rv.issues && rv.issues.length;
-    // No caso insuficiente o resumo já está no aviso do topo.
-    if (insufficient && !hasIssues && !(rv.rounds > 1)) return '';
-    var html = '<div class="section review-card ' + esc(rv.decision) + '"><h3>' + esc(t('review_title')) +
-      ' <span class="h3-note">' + esc(t('dec_' + rv.decision)) + '</span></h3><div class="content">';
-    if (rv.summary && !insufficient) html += '<p>' + esc(rv.summary) + '</p>';
-    if (rv.issues && rv.issues.length) {
-      html += '<ul class="plain-list">' + rv.issues.map(function (i) {
-        return '<li class="' + esc(i.severity) + '">' + esc(i.problem) + '</li>';
-      }).join('') + '</ul>';
-    }
-    if (rv.rounds > 1) html += '<p class="hint">' + esc(t('review_deepened')) + '</p>';
-    return html + '</div></div>';
-  }
-
   function renderFicha(b, nowYear, photoUrl) {
     var f = b.ficha;
     var w = f.wine;
@@ -148,14 +128,13 @@
     var rv = f.review;
     var reviewed = rv && rv.status === 'done';
     html += '<span class="confidence-badge ' + esc(f.confidence) + '">' + esc(t('credibility')) + ' ' + esc(confLabel(f.confidence)) + '</span>';
-    if (reviewed) html += '<span class="reviewed-tag">✓ ' + esc(t('reviewed_tag')) + '</span>';
     if (f.tier) html += '<span class="tier-badge">' + esc(t('tier_' + f.tier)) + '</span>';
     html += '</div></div>';
 
     var insufficient = reviewed && rv.decision === 'insufficient';
     if (insufficient) {
       html += '<div class="insufficient-card"><div class="label">' + esc(t('insufficient_title')) + '</div>' +
-        '<div class="text">' + esc(rv.summary || t('insufficient_body')) + '</div></div>';
+        '<div class="text">' + esc(t('insufficient_body')) + '</div></div>';
     }
 
     // Com informação insuficiente, o aviso substitui o veredicto: não damos uma
@@ -168,7 +147,6 @@
 
     html += '<div class="section"><h3>' + esc(t('window')) + (insufficient ? ' <span class="h3-note">' + esc(t('window_unconfirmed')) + '</span>' : '') + '</h3>' + windowViz(dw, nowYear) + '</div>';
 
-    html += reviewSection(rv, insufficient);
 
     if (f.justification) {
       html += '<div class="section"><h3>' + esc(t('justification')) + '</h3><div class="content">' +
