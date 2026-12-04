@@ -35,6 +35,8 @@
   // ---------- navegação ----------
 
   function goTo(screen) {
+    // Para o funil: cada mudança de ecrã (não repete o mesmo ecrã seguido).
+    if (root.currentScreen !== screen) Telemetry.track('screen_view', { screen: screen, from: root.currentScreen || null });
     document.querySelectorAll('.screen').forEach(function (s) { s.classList.remove('active'); });
     $(screen).classList.add('active');
     root.currentScreen = screen;
@@ -272,6 +274,7 @@
           var base64 = full.split(',')[1];
           if (base64.length > 4.8 * 1024 * 1024) throw new Error('photo_big');
           state.photo = { dataUrl: full, base64: base64, thumb: thumb };
+          Telemetry.track('photo_added', { kb: Math.round(base64.length * 0.75 / 1024), retake: $('photoArea').classList.contains('has-photo') ? 1 : 0 });
           $('photoPreview').src = full;
           $('photoPreview').hidden = false;
           $('photoActions').hidden = false;

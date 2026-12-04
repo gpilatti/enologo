@@ -44,6 +44,12 @@ npx wrangler secret put IP_SALT
 
 (para o `IP_SALT`, escreve uma frase aleatória qualquer)
 
+Opcional, para o dashboard do piloto (`dashboard.html`): um token de administração com pelo menos 24 caracteres, gerado num gestor de passwords. Sem ele, `/admin/stats` responde `admin_disabled`.
+
+```bash
+npx wrangler secret put ADMIN_TOKEN
+```
+
 Publicar:
 
 ```bash
@@ -98,6 +104,10 @@ cd worker && npm run db:report
 > https://gpilatti.github.io/enologo/
 >
 > Abram o link no Safari (iPhone) ou no Chrome (Android) e sigam as instruções para o instalar no ecrã principal. Cada pessoa tem 10 análises por mês. No fim de cada ficha há um 👍/👎: usem-no, é o que me diz se as fichas estão certas.
+
+## Dashboard do piloto
+
+Abre `https://gpilatti.github.io/enologo/dashboard.html` e introduz o `ADMIN_TOKEN`. Fica guardado só nesse browser ("Sair" apaga-o). Mostra o funil do utilizador, a instalação, o custo face ao teto, as análises por dia, as decisões do revisor, os erros, os vinhos analisados e o feedback. Para trocar o token, grava um novo secret: o antigo deixa de funcionar de imediato.
 
 ## Operação
 

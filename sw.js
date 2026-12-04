@@ -4,7 +4,7 @@
 //     em fundo); mudar CACHE_VERSION força todos os clientes a renovar
 //   - fontes Google: cache-first
 //   - chamadas ao Worker (API): nunca em cache
-const CACHE_VERSION = 'enologo-v2.1.2';
+const CACHE_VERSION = 'enologo-v2.1.3';
 const APP_SHELL = [
   './',
   './index.html',
