@@ -166,7 +166,7 @@
     d.cost_daily.forEach(function (c) { costByDay[c.day] = c.usd * d.usd_to_eur; });
     var el = $('daily');
     if (!rows.length) { el.innerHTML = '<div class="empty">Sem dados no período.</div>'; return; }
-    var W = 1000, H = 180, padB = 22, padT = 8;
+    var W = 1000, H = 180, padB = 1, padT = 18, axis = '';
     var max = Math.max(1, rows.reduce(function (m, r) { return Math.max(m, r.succeeded || 0); }, 0));
     var slot = W / rows.length;
     var bw = Math.max(2, Math.min(36, slot - 4));
@@ -177,7 +177,7 @@
       svg += '<line x1="0" x2="' + W + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="#26262B" stroke-width="1"/>';
     });
     svg += '<line x1="0" x2="' + W + '" y1="' + (H - padB) + '" y2="' + (H - padB) + '" stroke="#2E2E33" stroke-width="1"/>';
-    var every = Math.ceil(rows.length / 10);
+    var every = Math.ceil(rows.length / (el.clientWidth < 560 ? 5 : 10));
     rows.forEach(function (r, i) {
       var x = i * slot + (slot - bw) / 2;
       var h = (r.succeeded || 0) * scale;
@@ -188,10 +188,11 @@
           ' H' + (x + bw - rad).toFixed(1) + ' Q' + (x + bw).toFixed(1) + ',' + y.toFixed(1) + ' ' + (x + bw).toFixed(1) + ',' + (y + rad).toFixed(1) + ' V' + (H - padB) + ' Z" fill="#D4A857"/>';
       }
       svg += '<rect class="hit" data-i="' + i + '" x="' + (i * slot).toFixed(1) + '" y="0" width="' + slot.toFixed(1) + '" height="' + H + '" fill="transparent"/>';
-      if (i % every === 0) svg += '<text class="axis" x="' + (i * slot + slot / 2).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle">' + esc(r.day.slice(8, 10) + '/' + r.day.slice(5, 7)) + '</text>';
+      // Rótulos em HTML: dentro do SVG esticado (preserveAspectRatio none) ficavam deformados no telemóvel.
+      if (i % every === 0) axis += '<span style="left:' + ((i + 0.5) * 100 / rows.length).toFixed(2) + '%">' + esc(r.day.slice(8, 10) + '/' + r.day.slice(5, 7)) + '</span>';
     });
-    svg += '<text class="axis" x="2" y="' + (H - padB - max * scale - 2).toFixed(1) + '">' + max + '</text></svg>';
-    el.innerHTML = svg + '<div class="tip" hidden></div>';
+    svg += '</svg>';
+    el.innerHTML = '<span class="ymax">' + max + '</span>' + svg + '<div class="axis">' + axis + '</div><div class="tip" hidden></div>';
     var tip = el.querySelector('.tip');
     function show(evt) {
       var t = evt.target;
@@ -205,7 +206,6 @@
         num(r.failed) + ' falhadas · ' + num(r.client_errors) + ' erros no telemóvel<br>' +
         num(r.active) + ' dispositivos ativos' + (c != null ? ' · ' + c.toFixed(2).replace('.', ',') + ' €' : '');
       tip.style.left = Math.min(box.width - 110, Math.max(110, rb.left - box.left + rb.width / 2)) + 'px';
-      tip.style.top = '8px';
       tip.hidden = false;
     }
     el.addEventListener('mousemove', show);
