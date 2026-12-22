@@ -8,7 +8,7 @@
 (function (root) {
   'use strict';
 
-  var SCHEMA_VERSION = 3;
+  var SCHEMA_VERSION = 4;
 
   // Devolve todos os objetos JSON de topo encontrados no texto, por ordem.
   // Faz matching de chavetas respeitando strings e escapes.
@@ -138,11 +138,45 @@
     return /^https?:\/\/[^\s"<>]+$/i.test(u) ? u : '';
   }
 
+  var QUESTIONS = ['window', 'pairing', 'similar', 'price'];
+
+  // Fiabilidade por resposta: { window: { level, why }, ... }. Uma resposta sem
+  // nível declarado fica "low": não se promete o que o modelo não afirmou.
+  function normalizeConfidences(raw, questions) {
+    var out = {};
+    // Até ao schema v3 havia uma só confiança, sobre a janela.
+    if (typeof raw.confidence === 'string' && !(raw.schema_version >= 4)) {
+      if (questions.indexOf('window') >= 0) out.window = { level: pickEnum(raw.confidence, CONF_MAP, 'medium'), why: str(raw.confidence_notes, '') };
+      return out;
+    }
+    var c = raw.confidences || raw.confidence || {};
+    questions.forEach(function (q) {
+      var x = c[q] || {};
+      if (raw.confidences && !c[q]) return; // ficha antiga já convertida
+      out[q] = { level: pickEnum(x.level, CONF_MAP, 'low'), why: str(x.why, '') };
+    });
+    return out;
+  }
+
+  function normalizePrice(p) {
+    if (!p || typeof p !== 'object') return null;
+    var a = num(p.min_eur), b = num(p.max_eur);
+    if (a == null) a = b;
+    if (b == null) b = a;
+    if (a == null || a <= 0 || b <= 0) return null;
+    return { min_eur: Math.min(a, b), max_eur: Math.max(a, b), note: str(p.note, '') };
+  }
+
   // Devolve { ficha, warnings }. Lança Error se não houver o mínimo.
-  function normalizeFicha(raw, nowYear) {
+  // questions: o que o utilizador perguntou; só essas respostas ficam na ficha.
+  // Fichas até ao schema v3 respondiam sempre a janela e harmonização.
+  function normalizeFicha(raw, nowYear, questions) {
     nowYear = nowYear || new Date().getFullYear();
     var warnings = [];
     if (!raw || typeof raw !== 'object') throw new Error('ficha_missing');
+    questions = questions || (raw.questions ? QUESTIONS.filter(function (q) { return raw.questions.indexOf(q) >= 0; }) : ['window', 'pairing']);
+    var asked = function (q) { return questions.indexOf(q) >= 0; };
+    var confidences = normalizeConfidences(raw, questions);
 
     var w = raw.wine || {};
     var wine = {
@@ -156,9 +190,10 @@
     };
     if (!wine.name) { wine.name = wine.producer || ''; warnings.push('wine.name'); }
 
-    var dw = normalizeWindow(raw.drinking_window, wine.vintage, nowYear);
+    var dw = asked('window') ? normalizeWindow(raw.drinking_window, wine.vintage, nowYear) : null;
     if (!wine.name && !dw) throw new Error('ficha_incomplete');
-    if (!dw) {
+    if (asked('window') && !dw) {
+      confidences.window = { level: 'low', why: '' };
       warnings.push('drinking_window');
       var base = wine.vintage || nowYear;
       dw = { start_year: base + 1, peak_start_year: base + 2, peak_end_year: base + 4, end_year: base + 6 };
@@ -166,18 +201,22 @@
 
     var v = raw.verdict || {};
     var action = pickEnum(v.action, ACTION_MAP, null);
-    if (!action) { action = actionFromWindow(dw, nowYear); warnings.push('verdict.action'); }
+    if (dw && !action) { action = actionFromWindow(dw, nowYear); warnings.push('verdict.action'); }
 
     var s = raw.serving || {};
     var temp = num(s.temperature_celsius);
     var decant = num(s.decant_minutes);
 
+    var price = asked('price') ? normalizePrice(raw.price) : null;
+    if (asked('price') && !price) confidences.price = { level: 'low', why: (confidences.price && confidences.price.why) || '' };
+
     var ficha = {
       schema_version: SCHEMA_VERSION,
+      questions: questions,
       wine: wine,
       tier: pickEnum(raw.tier, TIER_MAP, null),
       drinking_window: dw,
-      verdict: { short: str(v.short, '') || str(raw.verdict, '') || '', action: action },
+      verdict: dw ? { short: str(v.short, '') || str(raw.verdict, '') || '', action: action } : null,
       justification: str(raw.justification, ''),
       alerts: arr(raw.alerts)
         .map(function (a) {
@@ -191,14 +230,19 @@
         })
         .filter(function (a) { return a && (a.title || a.description); })
         .slice(0, 8),
-      serving: {
+      serving: !asked('pairing') ? null : {
         temperature_celsius: temp != null && temp > -5 && temp < 30 ? Math.round(temp) : null,
         decant_minutes: decant != null && decant >= 0 && decant < 600 ? Math.round(decant) : 0,
         glass_type: str(s.glass_type, ''),
         food_pairings: arr(s.food_pairings).map(function (p) { return str(p, ''); }).filter(Boolean).slice(0, 8),
       },
-      confidence: pickEnum(raw.confidence, CONF_MAP, 'medium'),
-      confidence_notes: str(raw.confidence_notes, ''),
+      similar: !asked('similar') ? null : arr(raw.similar).map(function (x) {
+        if (!x || typeof x !== 'object' || !str(x.name, '')) return null;
+        var eur = num(x.price_eur);
+        return { name: str(x.name, ''), producer: str(x.producer, ''), reason: str(x.reason, ''), price_eur: eur > 0 ? eur : null };
+      }).filter(Boolean).slice(0, 5),
+      price: price,
+      confidences: confidences,
       sources: arr(raw.sources)
         .map(function (x) {
           if (typeof x === 'string') return cleanUrl(x) ? { title: '', url: cleanUrl(x) } : null;
@@ -211,13 +255,13 @@
       research_gaps: arr(raw.research_gaps).map(function (g) { return str(g, ''); }).filter(Boolean).slice(0, 6),
       review: normalizeReview(raw.review),
     };
-    if (!ficha.verdict.short) warnings.push('verdict.short');
+    if (dw && !ficha.verdict.short) warnings.push('verdict.short');
     return { ficha: ficha, warnings: warnings };
   }
 
   // ---------- revisão do enólogo-chefe ----------
 
-  var DECISIONS = { approve: 1, revise: 1, deepen: 1, insufficient: 1 };
+  var DECISIONS = { approve: 1, revise: 1, deepen: 1, insufficient: 1 }; // deepen: só em fichas da v2.1
   var FIELDS = { identification: 1, tier: 1, window: 1, verdict: 1, storage: 1, serving: 1, sources: 1, other: 1 };
 
   // Aceita tanto a resposta crua do revisor como uma revisão já guardada.
@@ -230,6 +274,7 @@
     return {
       decision: decision,
       credibility: pickEnum(r.credibility, CONF_MAP, 'medium'),
+      why: str(r.why, ''),
       summary: str(r.summary, ''),
       issues: arr(r.issues)
         .map(function (i) {
@@ -252,14 +297,12 @@
           : null,
         add_alerts: arr(c.add_alerts).filter(function (a) { return a && typeof a === 'object' && (a.title || a.description); }).slice(0, 4),
       },
-      research_requests: arr(r.research_requests).map(function (q) { return str(q, ''); }).filter(Boolean).slice(0, 3),
-      rounds: num(r.rounds) || 1,
       status: r.status === 'unavailable' ? 'unavailable' : 'done',
     };
   }
 
-  // Aplica a revisão à ficha do investigador. A credibilidade passa a ser a
-  // do revisor. Com "insufficient" a ficha fica marcada e a confiança baixa.
+  // Aplica a revisão à janela do investigador. A fiabilidade da janela passa a
+  // ser a do revisor. Com "insufficient" fica marcada e baixa.
   function applyReview(ficha, review, nowYear) {
     nowYear = nowYear || new Date().getFullYear();
     var f = JSON.parse(JSON.stringify(ficha));
@@ -268,7 +311,10 @@
     var c = r.corrections;
     if (r.decision === 'revise' || r.decision === 'insufficient') {
       if (c.tier) f.tier = c.tier;
-      if (c.drinking_window) f.drinking_window = c.drinking_window;
+      if (c.drinking_window) {
+        f.drinking_window = c.drinking_window;
+        f.justification = ''; // explicava a janela antiga
+      }
       if (c.verdict && c.verdict.short) f.verdict.short = c.verdict.short;
       if (c.verdict && c.verdict.action) f.verdict.action = c.verdict.action;
       else if (c.drinking_window) f.verdict.action = actionFromWindow(f.drinking_window, nowYear);
@@ -281,25 +327,28 @@
       });
     });
     f.alerts = f.alerts.slice(0, 10);
-    f.confidence = r.decision === 'insufficient' ? 'low' : r.credibility;
+    f.confidences.window = { level: r.decision === 'insufficient' ? 'low' : r.credibility, why: r.why };
+    // Vinho mal identificado: nenhuma das outras respostas é de fiar.
+    var wrongWine = r.issues.some(function (i) { return i.field === 'identification' && i.severity === 'major'; });
+    if (wrongWine) Object.keys(f.confidences).forEach(function (q) { f.confidences[q] = { level: 'low', why: r.why }; });
     f.review = r;
     return f;
   }
 
   // Revisão que não chegou a acontecer (erro de rede ou da API): a ficha
-  // mostra-se, mas sem o selo do revisor e com confiança no máximo média.
+  // mostra-se, com a fiabilidade da janela no máximo média.
   function markUnreviewed(ficha) {
     var f = JSON.parse(JSON.stringify(ficha));
-    if (f.confidence === 'high') f.confidence = 'medium';
+    if (f.confidences.window.level === 'high') f.confidences.window.level = 'medium';
     f.review = {
-      decision: 'approve', credibility: f.confidence, summary: '', issues: [],
+      decision: 'approve', credibility: f.confidences.window.level, why: '', summary: '', issues: [],
       corrections: { tier: null, drinking_window: null, verdict: null, add_alerts: [] },
-      research_requests: [], rounds: 0, status: 'unavailable',
+      status: 'unavailable',
     };
     return f;
   }
 
-  // Migra fichas guardadas por versões antigas (schema v1, sem versão).
+  // Migra fichas guardadas por versões antigas (v1, sem versão, até v3).
   function upgradeFicha(f, createdYear) {
     if (f && f.schema_version === SCHEMA_VERSION) return f;
     try { return normalizeFicha(f, createdYear).ficha; } catch (e) { return f; }

@@ -62,7 +62,7 @@ test('números como string, enums em PT, anos fora de ordem', () => {
   const { ficha } = P.normalizeFicha(raw, 2026);
   assert.equal(ficha.wine.vintage, 2019);
   assert.equal(ficha.wine.type, 'red');
-  assert.equal(ficha.confidence, 'high');
+  assert.equal(ficha.confidences.window.level, 'high');
   assert.equal(ficha.verdict.action, 'drink_now');
   assert.deepEqual(ficha.drinking_window, { start_year: 2023, peak_start_year: 2026, peak_end_year: 2030, end_year: 2033 });
   assert.equal(ficha.serving.temperature_celsius, 16);
@@ -112,7 +112,9 @@ test('upgrade de ficha V1 (PT, sem schema_version)', () => {
   delete v1.sources;
   v1.wine.type = 'branco';
   const f = P.upgradeFicha(v1, 2025);
-  assert.equal(f.schema_version, 3);
+  assert.equal(f.schema_version, 4);
+  assert.deepEqual(f.questions, ['window', 'pairing']);
+  assert.equal(f.confidences.pairing, undefined); // nunca foi avaliada: não se inventa
   assert.equal(f.wine.type, 'white');
   assert.deepEqual(f.sources, []);
 });
@@ -138,8 +140,8 @@ const baseFicha = () => P.normalizeFicha(good, 2026).ficha;
 const noCorr = { tier: null, drinking_window: null, verdict: null, add_alerts: [] };
 
 test('approve: credibilidade do revisor substitui a do investigador', () => {
-  const f = P.applyReview(baseFicha(), { decision: 'approve', credibility: 'high', summary: 'Confirmo.', issues: [], corrections: noCorr, research_requests: [] }, 2026);
-  assert.equal(f.confidence, 'high');
+  const f = P.applyReview(baseFicha(), { decision: 'approve', credibility: 'high', summary: 'Confirmo.', issues: [], corrections: noCorr }, 2026);
+  assert.equal(f.confidences.window.level, 'high');
   assert.equal(f.review.decision, 'approve');
   assert.deepEqual(f.drinking_window, baseFicha().drinking_window);
 });
@@ -148,7 +150,6 @@ test('revise: aplica janela corrigida e recalcula a ação se não vier', () => 
   const r = {
     decision: 'revise', credibility: 'medium', summary: 'Janela longa demais.', issues: [{ field: 'window', problem: 'Longa demais', severity: 'major' }],
     corrections: { tier: 'everyday', drinking_window: { start_year: 2023, peak_start_year: 2024, peak_end_year: 2025, end_year: 2027 }, verdict: null, add_alerts: [] },
-    research_requests: [],
   };
   const f = P.applyReview(baseFicha(), r, 2026);
   assert.equal(f.tier, 'everyday');
@@ -158,14 +159,14 @@ test('revise: aplica janela corrigida e recalcula a ação se não vier', () => 
 });
 
 test('approve ignora correções enviadas por engano', () => {
-  const r = { decision: 'approve', credibility: 'high', summary: '', issues: [], corrections: { ...noCorr, tier: 'everyday' }, research_requests: [] };
+  const r = { decision: 'approve', credibility: 'high', summary: '', issues: [], corrections: { ...noCorr, tier: 'everyday' } };
   assert.equal(P.applyReview(baseFicha(), r, 2026).tier, baseFicha().tier);
 });
 
 test('insufficient força confiança baixa', () => {
-  const r = { decision: 'insufficient', credibility: 'medium', summary: 'Não há fontes.', issues: [], corrections: noCorr, research_requests: [] };
+  const r = { decision: 'insufficient', credibility: 'medium', summary: 'Não há fontes.', issues: [], corrections: noCorr };
   const f = P.applyReview(baseFicha(), r, 2026);
-  assert.equal(f.confidence, 'low');
+  assert.equal(f.confidences.window.level, 'low');
   assert.equal(f.review.decision, 'insufficient');
 });
 
@@ -175,16 +176,60 @@ test('revisão inválida não altera a ficha', () => {
 });
 
 test('sem revisão (falha técnica): confiança no máximo média', () => {
-  const hi = { ...baseFicha(), confidence: 'high' };
-  const f = P.markUnreviewed(hi);
-  assert.equal(f.confidence, 'medium');
+  assert.equal(baseFicha().confidences.window.level, 'high');
+  const f = P.markUnreviewed(baseFicha());
+  assert.equal(f.confidences.window.level, 'medium');
   assert.equal(f.review.status, 'unavailable');
 });
 
 test('revisão sobrevive a um upgrade da ficha guardada', () => {
-  const r = { decision: 'approve', credibility: 'high', summary: 'Ok', issues: [], corrections: noCorr, research_requests: [] };
+  const r = { decision: 'approve', credibility: 'high', summary: 'Ok', issues: [], corrections: noCorr };
   const f = P.applyReview(baseFicha(), r, 2026);
   const again = P.normalizeFicha(f, 2026).ficha;
   assert.equal(again.review.credibility, 'high');
   assert.equal(again.sources.length, f.sources.length);
+});
+
+// ---------- perguntas (schema v4) ----------
+
+const v4 = {
+  ...good, schema_version: 4, confidence_notes: undefined,
+  similar: [{ name: 'Outro Tinto', producer: 'Casa B', reason: 'mesma casta', price_eur: '14,50' }, { producer: 'sem nome' }],
+  price: { min_eur: 18, max_eur: 12, note: '75 cl' },
+  confidence: { window: { level: 'high', why: 'w' }, pairing: { level: 'medium', why: 'p' }, similar: { level: 'medium', why: 's' }, price: { level: 'high', why: 'e' } },
+};
+
+test('só ficam as respostas às perguntas feitas, mesmo que o modelo mande mais', () => {
+  const { ficha, warnings } = P.normalizeFicha(v4, 2026, ['price']);
+  assert.deepEqual([ficha.drinking_window, ficha.verdict, ficha.serving, ficha.similar], [null, null, null, null]);
+  assert.deepEqual(ficha.price, { min_eur: 12, max_eur: 18, note: '75 cl' });
+  assert.deepEqual(ficha.confidences, { price: { level: 'high', why: 'e' } });
+  assert.deepEqual(warnings, []);
+});
+
+test('preço não encontrado: null e fiabilidade baixa', () => {
+  const { ficha } = P.normalizeFicha({ ...v4, price: null }, 2026, ['price']);
+  assert.equal(ficha.price, null);
+  assert.equal(ficha.confidences.price.level, 'low');
+});
+
+test('resposta sem fiabilidade declarada fica baixa', () => {
+  const { ficha } = P.normalizeFicha({ ...v4, confidence: 'high' }, 2026, ['window', 'similar']);
+  assert.equal(ficha.confidences.similar.level, 'low');
+  assert.deepEqual(ficha.similar, [{ name: 'Outro Tinto', producer: 'Casa B', reason: 'mesma casta', price_eur: 14.5 }]);
+});
+
+test('ficha v4 guardada volta a normalizar sem perdas', () => {
+  const { ficha } = P.normalizeFicha(v4, 2026, ['window', 'pairing', 'similar', 'price']);
+  assert.deepEqual(P.normalizeFicha(ficha, 2026).ficha, ficha);
+});
+
+test('a revisão só mexe na janela, exceto se o vinho estiver mal identificado', () => {
+  const all = P.normalizeFicha(v4, 2026, ['window', 'price']).ficha;
+  const r = { decision: 'revise', credibility: 'medium', why: 'porque sim', issues: [], corrections: { ...noCorr, drinking_window: { start_year: 2024, peak_start_year: 2025, peak_end_year: 2026, end_year: 2028 } } };
+  const f = P.applyReview(all, r, 2026);
+  assert.deepEqual(f.confidences, { window: { level: 'medium', why: 'porque sim' }, price: { level: 'high', why: 'e' } });
+  assert.equal(f.justification, '');
+  const wrong = P.applyReview(all, { ...r, decision: 'insufficient', issues: [{ field: 'identification', problem: 'outro vinho', severity: 'major' }] }, 2026);
+  assert.equal(wrong.confidences.price.level, 'low');
 });

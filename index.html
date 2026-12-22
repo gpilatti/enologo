@@ -147,6 +147,18 @@
     </div>
 
     <div class="input-group">
+      <label data-i18n="what_to_know"></label>
+      <div class="chips" id="questionChips">
+        <button class="chip selected" data-value="window" aria-pressed="true" data-i18n="q_window"></button>
+        <button class="chip" data-value="pairing" aria-pressed="false" data-i18n="q_pairing"></button>
+        <button class="chip" data-value="similar" aria-pressed="false" data-i18n="q_similar"></button>
+        <button class="chip" data-value="price" aria-pressed="false" data-i18n="q_price"></button>
+      </div>
+      <p class="hint" data-i18n="questions_hint"></p>
+    </div>
+
+    <div id="windowInputs">
+    <div class="input-group">
       <label data-i18n="where_stored"></label>
       <div class="chips" id="storageChips">
         <button class="chip" data-value="" data-i18n="st_none"></button>
@@ -178,17 +190,18 @@
       <label for="notesInput" data-i18n="notes"></label>
       <textarea id="notesInput" rows="2" maxlength="500" data-i18n-ph="notes_ph"></textarea>
     </div>
+    </div>
 
     <button class="primary" id="analyzeBtn" data-i18n="analyze"></button>
   </section>
 
-  <!-- A analisar (streaming) -->
+  <!-- A analisar (o trabalho corre no servidor) -->
   <section class="screen" id="analyzing">
     <div class="an-head">
       <img id="anPhoto" alt="">
       <div>
         <h1 class="page-title" data-i18n="analyzing"></h1>
-        <div class="an-timer"><span id="anElapsed">0 s</span> · <span data-i18n="typical_time"></span></div>
+        <div class="an-timer"><span id="anElapsed">0 s</span></div>
       </div>
     </div>
 
@@ -205,13 +218,9 @@
           <div class="peek-verdict" id="peekVerdict"></div>
         </div>
       </li>
-      <li id="stReview" class="stage"><span class="dot"></span><span data-i18n="stage_review"></span>
-        <div class="review-note" id="anReviewNote"></div>
-        <ul class="queries" id="anDeepenQueries" hidden></ul>
-      </li>
     </ol>
 
-    <p class="hint center" data-i18n="run_in_bg"></p>
+    <p class="hint center run-note" data-i18n="run_in_bg"></p>
     <button class="secondary" data-go="adega" data-i18n="go_cellar"></button>
     <button class="ghost" id="cancelAnalysisBtn" data-i18n="cancel"></button>
   </section>
@@ -219,7 +228,7 @@
   <!-- Ficha -->
   <section class="screen" id="ficha">
     <button class="back-btn" data-go="adega">‹ <span data-i18n="adega"></span></button>
-    <div class="ficha" id="fichaContent"></div>
+    <div class="ficha"><div id="fichaHero"></div><div id="fichaBody"></div><div id="fichaFooter"></div></div>
   </section>
 
   <!-- Limite (quota ou orçamento) -->

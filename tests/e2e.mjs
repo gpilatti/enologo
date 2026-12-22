@@ -1,10 +1,11 @@
 // Teste end-to-end com Playwright contra servidor estático + wrangler dev + mock.
 // Pré-requisitos (ver CLAUDE.md, secção Testes):
-//   node tests/mock-anthropic.mjs 9999
+//   MOCK_REVIEW=revise MOCK_REVIEW_DELAY=6000 node tests/mock-anthropic.mjs 9999
 //   (cd worker && npx wrangler dev --port 8787)
 //   python3 -m http.server 8080
 // Uso: node tests/e2e.mjs [pasta-de-screenshots] [caminho-foto]
 import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 
 const out = process.argv[2] || '.';
@@ -20,6 +21,7 @@ const variantOf = async (p) => {
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ ...devices['iPhone 13'], locale: 'pt-PT' });
 const page = await ctx.newPage();
+page.setDefaultTimeout(15000);
 page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
 page.on('dialog', (d) => d.accept());
@@ -52,35 +54,64 @@ await page.click('#heldChips .chip[data-value="gt3y"]');
 log('years input shown for 3+:', await page.isVisible('#heldYearsRow'));
 await page.click('#heldChips .chip[data-value="days"]');
 log('years input hidden for days:', !(await page.isVisible('#heldYearsRow')));
+await page.click('#questionChips [data-value="window"]');
+assert.ok(await page.isDisabled('#analyzeBtn'), 'sem perguntas não há análise');
+assert.ok(!(await page.isVisible('#windowInputs')), 'a guarda só aparece com a pergunta da janela');
+for (const q of ['window', 'pairing', 'similar', 'price']) await page.click(`#questionChips [data-value="${q}"]`);
 await page.screenshot({ path: `${out}/04-nova-preview.png`, fullPage: true });
 
 await page.click('#analyzeBtn');
 await page.waitForSelector('#analyzing.active');
 await page.waitForSelector('#anQueries li');
-await page.waitForSelector('#anPeek:not([hidden])', { timeout: 20000 });
-await page.screenshot({ path: `${out}/05-analisar-stream.png` });
-// A revisão pode acabar antes de a apanharmos (mock rápido): aceita os dois estados.
-await page.waitForSelector('#stReview.active, #ficha.active', { state: 'attached', timeout: 30000 });
-if (await page.$('#stReview.active')) {
-  log('review stage note:', await page.textContent('#anReviewNote'));
-  await page.screenshot({ path: `${out}/05b-revisao.png` });
-}
-await page.waitForSelector('#ficha.active', { timeout: 60000 });
-await page.screenshot({ path: `${out}/06-ficha.png`, fullPage: true });
-log('ficha title:', await page.textContent('#fichaContent h2'));
-log('window rel:', await page.textContent('.wv-rel'));
-log('badge:', await page.textContent('.confidence-badge'), '| review shown on screen:', await page.isVisible('.review-card, .reviewed-tag'));
-log('insufficient banner:', await page.isVisible('.insufficient-card'));
-log('deepen queries seen:', await page.locator('#anDeepenQueries li').count());
+await page.screenshot({ path: `${out}/05-analisar.png` });
 
+// Fechar o app a meio (o pior caso de um telemóvel bloqueado): a análise
+// continua no servidor e é retomada quando o app volta a abrir.
+await page.goto('about:blank');
+await page.waitForTimeout(2000);
+await page.goto(BASE);
+await page.waitForSelector('.bottle-card:not(.failed)', { timeout: 30000 });
+log('resumed after reload:', await page.textContent('.bottle-card .name'));
+await page.click('.bottle-card');
+await page.waitForSelector('#ficha.active');
+assert.equal(await page.locator('.thermo').count(), 4, 'um termómetro por resposta');
+const checking = await page.getByText('está a confirmar a janela').isVisible();
+log('review pending shown:', checking);
+await page.screenshot({ path: `${out}/06-ficha.png`, fullPage: true });
+
+// O comentário a meio sobrevive à chegada da revisão.
 await page.click('[data-fb="down"]');
 await page.fill('#fbComment', 'Janela parece longa');
+await page.waitForFunction(() => !document.body.innerText.includes('está a confirmar a janela'), null, { timeout: 30000 });
+assert.equal(await page.inputValue('#fbComment'), 'Janela parece longa');
+log('after review:', await page.textContent('.wv-peak'), '|', await page.textContent('.thermo'));
+await page.screenshot({ path: `${out}/06b-ficha-revista.png`, fullPage: true });
 await page.click('#fbSend');
 await page.waitForSelector('#feedbackBox .hint');
 
 await page.click('#ficha .back-btn');
 await page.waitForSelector('#adega.active');
 await page.screenshot({ path: `${out}/07-adega.png` });
+
+// Só preço, com a rede a cair durante a espera: não pode dar erro.
+await page.click('.fab');
+await page.setInputFiles('#photoInput', photo);
+await page.waitForSelector('#photoPreview:not([hidden])');
+await page.click('#questionChips [data-value="price"]');
+await page.click('#questionChips [data-value="window"]');
+await page.click('#analyzeBtn');
+await page.waitForSelector('#anQueries li');
+await page.route('**/analysis', (r) => r.abort());
+await page.waitForTimeout(3000);
+await page.unroute('**/analysis');
+await page.waitForSelector('#ficha.active', { timeout: 30000 });
+assert.equal(await page.locator('.thermo').count(), 1);
+assert.equal(await page.locator('.window-viz').count(), 0);
+log('price only:', await page.textContent('.price'));
+await page.screenshot({ path: `${out}/06c-so-preco.png`, fullPage: true });
+await page.click('#ficha .back-btn');
+await page.waitForSelector('#adega.active');
+await page.screenshot({ path: `${out}/07b-adega-2.png` });
 
 // Inglês
 await page.click('[data-go="settings"]');
