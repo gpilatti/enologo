@@ -41,7 +41,7 @@ São três peças, e cada uma tem um papel definido:
 7. A janela e o seu termómetro atualizam-se no ecrã. Se a revisão falhar, fica a janela do Sonnet com fiabilidade no máximo média.
 8. O Worker regista em D1 os tokens, as pesquisas e o custo de cada chamada. A foto é apagada quando a análise acaba e o resultado 24 horas depois.
 
-O tempo e o custo desta versão ainda não estão medidos com o modelo real. Referência da versão anterior (v2.1): 37 a 52 segundos quando não era interrompida e 0,14 a 0,29 USD por análise.
+Medição de 22 de dezembro de 2026, com um só vinho: 4 segundos para a harmonização, 9 para a janela ou o preço, 14 para tudo, e a janela confirmada aos 25 segundos. Custo entre 0,02 e 0,12 USD. Na versão anterior (v2.1): 37 a 52 segundos e 0,14 a 0,29 USD.
 
 ## 3. Percurso do tester
 

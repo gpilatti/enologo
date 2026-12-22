@@ -41,7 +41,7 @@ There are three pieces, each with a clear role:
 7. The window and its gauge update on screen. If the review fails, the Sonnet window stays, with reliability capped at medium.
 8. The Worker records tokens, searches and cost for each call in D1. The photo is deleted when the analysis ends and the result 24 hours later.
 
-Time and cost for this version have not been measured with the real model yet. Reference from the previous version (v2.1): 37 to 52 seconds when uninterrupted and 0.14 to 0.29 USD per analysis.
+Measured on 22 December 2026 with a single wine: 4 seconds for pairing, 9 for the window or the price, 14 for everything, with the window confirmed at 25 seconds. Cost between 0.02 and 0.12 USD. The previous version (v2.1) took 37 to 52 seconds and 0.14 to 0.29 USD.
 
 ## 3. Tester journey
 

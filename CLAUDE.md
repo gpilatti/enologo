@@ -91,7 +91,7 @@ O custo e os tokens de cada análise ficam na tabela `analyses`, escrita pelo Wo
 4. Com `answered`, a ficha aparece com "a confirmar a janela" e o Opus revê em fundo. `applyReview` (ou `markUnreviewed`) e passa a `done`.
 5. A foto e o contexto são apagados no fim; o resultado, 24 h depois.
 
-Limite de 8 pedidos à API por `analysis_id`. Tempo e custo da v2.2 por medir; na v2.1 eram 37 a 52 s sem interrupções e 0,14 a 0,29 USD.
+Limite de 8 pedidos à API por `analysis_id`. Medido a 22 dez. 2026 com um só vinho (Cartuxa Évora Tinto 2021, rótulo desenhado): resposta em 4 s (harmonização), 9 s (janela ou preço) e 14 s (tudo), janela confirmada aos 25 s; 0,02 a 0,12 USD. Na v2.1 eram 37 a 52 s sem interrupções e 0,14 a 0,29 USD.
 
 ## Convenções
 
@@ -133,7 +133,8 @@ Casos de referência para validar a qualidade com o modelo real: D. Graça Grand
 
 ## Em aberto
 
-- Medir tempo e custo reais da v2.2 por pergunta, e correr os 3 casos de referência (faltam as fotos dos rótulos).
+- Correr os 3 casos de referência com fotos reais dos rótulos. O Cartuxa, com rótulo desenhado, deu 2024-2033, pico 2026-2030.
+- Preço: as pesquisas devolvem sobretudo lojas dos EUA. Experimentar `user_location` em Portugal na ferramenta de pesquisa.
 - Calibrar o perfil do enólogo-chefe com o criador (`review_prompt.js`).
 - Testar o código de grupo no iOS com o app instalado: o armazenamento é separado do Safari, mas o default em `config.js` cobre o caso.
 - Confirmar se o plano grátis do Workers chega para os Durable Objects do piloto.
