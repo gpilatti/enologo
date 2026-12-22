@@ -135,7 +135,7 @@ Casos de referência para validar a qualidade com o modelo real: D. Graça Grand
 ## Em aberto
 
 - Correr os 3 casos de referência com fotos reais dos rótulos. O Cartuxa, com rótulo desenhado, deu 2024-2033, pico 2026-2030.
-- Preço em Portugal: no teste de 22 dez. 2026 (Cartuxa 2021) a pesquisa não encontrou lojas portuguesas, só uma oferta em euros no Vivino. No Brasil encontrou três lojas. Experimentar "garrafeira Portugal" na pesquisa.
+- Preço em Portugal: com "garrafeira Portugal" na pesquisa, os 2 vinhos testados a 22 dez. 2026 (Cartuxa 2021, D. Graça 2019) deram 3 a 4 garrafeiras portuguesas cada. Falta testar com vinhos de supermercado.
 - Preço no Brasil: a ficha mostra euros, com os reais na nota. Rever se houver muitos testers no Brasil.
 - Calibrar o perfil do enólogo-chefe com o criador (`review_prompt.js`).
 - Testar o código de grupo no iOS com o app instalado: o armazenamento é separado do Safari, mas o default em `config.js` cobre o caso.
