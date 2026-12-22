@@ -168,7 +168,7 @@ async function analyze(request, env, auth, cors) {
   } catch {
     return json({ error: 'invalid_json' }, 400, cors);
   }
-  const job = validateJob(analysisId, body);
+  const job = validateJob(analysisId, body, request.cf && request.cf.country);
   if (!job) return json({ error: 'invalid_request' }, 400, cors);
 
   // O telemóvel repete o pedido se a ligação cair antes da resposta: uma
@@ -207,7 +207,7 @@ async function analyze(request, env, auth, cors) {
 // O cliente só manda a foto, o contexto e as perguntas. Modelo, prompts,
 // ferramentas e limites são decididos no servidor, para ninguém usar isto
 // como Claude grátis.
-function validateJob(id, body) {
+function validateJob(id, body, ipCountry) {
   const img = body && body.image;
   if (!img || typeof img.data !== 'string' || !img.data || !/^image\/(jpeg|png|webp)$/.test(img.media_type || '')) return null;
   const asked = Array.isArray(body.questions) ? body.questions : [];
@@ -219,6 +219,8 @@ function validateJob(id, body) {
     context: String(body.context || '').slice(0, 2000),
     questions,
     lang: body.lang === 'en' ? 'en' : 'pt-PT',
+    // Mercado dos preços: o país de onde vem o pedido. body.country permite testar o outro.
+    country: (body.country || ipCountry) === 'BR' ? 'BR' : 'PT',
   };
 }
 

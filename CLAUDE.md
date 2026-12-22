@@ -42,6 +42,7 @@ Telemóvel (PWA, GitHub Pages)  ──HTTPS──▶  Cloudflare Worker  ──�
 | Revisão (3 dez., revista a 22 dez. 2026) | Um enólogo-chefe (Opus 5.5, effort `high`, sem ferramentas, JSON com schema) revê só a janela, em fundo e já com a resposta no ecrã. Decide `approve`, `revise` ou `insufficient` e fixa a fiabilidade da janela. O `deepen` e a 2.a revisão saíram. | O criador quer a janela julgada por quem conhece o vinho, mas ninguém espera por isso. O `deepen` só tinha sido escolhido uma vez, e falhou com um 400. |
 | Análise no servidor (22 dez. 2026) | Cada análise é um Durable Object (`AnalysisJob`) que corre num alarme; o app entrega e depois pergunta pelo estado. Foto apagada no fim, resultado 24 h depois | As 4 falhas `network` do piloto (40 a 108 s, no ecrã de progresso) eram a ligação de streaming cortada, muito provavelmente porque o telemóvel suspendeu a página, e o trabalho perdia-se. |
 | Perguntas (22 dez. 2026) | Chips no ecrã da foto, `window` pré-selecionado, pelo menos um. O número de pesquisas depende das perguntas (`SEARCHES` em `job.js`) | Quem quer só o preço não deve esperar pela janela. |
+| Mercado dos preços (22 dez. 2026) | Brasil se o pedido vier de lá (`request.cf.country`), Portugal nos restantes casos | Sem localização, a pesquisa devolvia lojas dos EUA. A ferramenta só aceita um país por pedido. |
 | Pesquisa direta | `web_search_20260209` com `allowed_callers: ['direct']` | Sem filtragem por código: menos passos e sem contentor para reenviar em `pause_turn`. |
 | Falha da revisão | A ficha do Sonnet é entregue com fiabilidade da janela no máximo média | Uma falha do revisor não deve deitar fora uma análise paga. |
 | Parecer no ecrã (4 dez. 2026) | O texto do revisor não aparece na ficha. O utilizador vê só o termómetro, com uma frase curta (`why`), e as correções aplicadas; com `insufficient`, um aviso fixo substitui o veredicto | O texto do revisor confundia o utilizador e não acrescentava nada. O parecer fica guardado em `ficha.review` para telemetria e depuração. |
@@ -134,7 +135,8 @@ Casos de referência para validar a qualidade com o modelo real: D. Graça Grand
 ## Em aberto
 
 - Correr os 3 casos de referência com fotos reais dos rótulos. O Cartuxa, com rótulo desenhado, deu 2024-2033, pico 2026-2030.
-- Preço: as pesquisas devolvem sobretudo lojas dos EUA. `user_location` em Portugal já está em `job.js`; falta confirmar com o modelo real que resolve.
+- Preço em Portugal: no teste de 22 dez. 2026 (Cartuxa 2021) a pesquisa não encontrou lojas portuguesas, só uma oferta em euros no Vivino. No Brasil encontrou três lojas. Experimentar "garrafeira Portugal" na pesquisa.
+- Preço no Brasil: a ficha mostra euros, com os reais na nota. Rever se houver muitos testers no Brasil.
 - Calibrar o perfil do enólogo-chefe com o criador (`review_prompt.js`).
 - Testar o código de grupo no iOS com o app instalado: o armazenamento é separado do Safari, mas o default em `config.js` cobre o caso.
 - Confirmar se o plano grátis do Workers chega para os Durable Objects do piloto.
