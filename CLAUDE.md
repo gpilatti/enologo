@@ -134,7 +134,7 @@ Casos de referência para validar a qualidade com o modelo real: D. Graça Grand
 ## Em aberto
 
 - Correr os 3 casos de referência com fotos reais dos rótulos. O Cartuxa, com rótulo desenhado, deu 2024-2033, pico 2026-2030.
-- Preço: as pesquisas devolvem sobretudo lojas dos EUA. Experimentar `user_location` em Portugal na ferramenta de pesquisa.
+- Preço: as pesquisas devolvem sobretudo lojas dos EUA. `user_location` em Portugal já está em `job.js`; falta confirmar com o modelo real que resolve.
 - Calibrar o perfil do enólogo-chefe com o criador (`review_prompt.js`).
 - Testar o código de grupo no iOS com o app instalado: o armazenamento é separado do Safari, mas o default em `config.js` cobre o caso.
 - Confirmar se o plano grátis do Workers chega para os Durable Objects do piloto.

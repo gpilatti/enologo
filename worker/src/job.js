@@ -93,6 +93,7 @@ export class AnalysisJob extends DurableObject {
       // correr código para os filtrar. Mais rápido, e sem contentor para gerir.
       tools: [{
         type: 'web_search_20260209', name: 'web_search', allowed_callers: ['direct'],
+        user_location: { type: 'approximate', country: 'PT', timezone: 'Europe/Lisbon' }, // para preços de lojas portuguesas
         max_uses: searchBudget(job.questions, Number(this.env.MAX_SEARCHES) || 5),
       }],
       output_config: { effort: this.env.EFFORT || 'low' },
