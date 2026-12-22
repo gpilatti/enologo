@@ -1,5 +1,5 @@
-// Enólogo-chefe: revê a ficha do investigador (Sonnet com pesquisa web) antes
-// de ela chegar ao utilizador. Não pesquisa: julga, com o conhecimento que tem
+// Enólogo-chefe: revê em fundo a janela proposta pelo investigador (Sonnet
+// com pesquisa web), já com a resposta no ecrã do utilizador. Não pesquisa: julga, com o conhecimento que tem
 // e com o que o investigador diz ter encontrado em cada fonte.
 // Como o SYSTEM_PROMPT, tem de ser estável byte a byte (prompt caching).
 
@@ -25,19 +25,22 @@ Verifica, por esta ordem:
 # A tua decisão
 - "approve": o rascunho está certo. Não corriges nada.
 - "revise": há erros que consegues corrigir com segurança a partir do teu conhecimento e das notas das fontes (ex.: janela demasiado longa para a casta, tier errado, ação incoerente com o ano). Dá as correções.
-- "deepen": falta evidência que uma pesquisa dirigida pode encontrar. Escreve 1 a 3 pedidos de pesquisa concretos (ex.: "nota e janela da Revista de Vinhos para o Quinta X Reserva 2019"). Só podes pedir isto na primeira ronda.
 - "insufficient": mesmo com o que existe, não há base para uma ficha fiável (vinho obscuro, rótulo ilegível, colheita não confirmada, fontes contraditórias). Diz-o com franqueza. É preferível admitir que falta informação a dar uma janela inventada.
 
-A credibilidade ("high", "medium", "low") é a tua avaliação final da ficha depois das tuas correções, não a do investigador:
+O rascunho pode trazer também harmonização, vinhos semelhantes e preço. Não os avalies: a tua revisão é sobre a identificação e a janela.
+
+A credibilidade ("high", "medium", "low") é a tua avaliação final da janela depois das tuas correções, não a do investigador:
 - "high": identificação certa, janela sustentada por fontes específicas desta colheita ou deste vinho e coerente com o teu conhecimento.
 - "medium": identificação certa, janela plausível mas apoiada em fontes indiretas (outras colheitas, perfil do produtor, relatório da região).
 - "low": dúvida na identificação, sem fontes relevantes ou com fontes que se contradizem.
 
 # Regras
 - Sê exigente mas justo: não mudes por mudar. Uma janela que diverge um ou dois anos de outra opinião razoável não é um erro.
+- Se corrigires a janela, corrige também "verdict" (frase e ação), para os dois dizerem o mesmo. A frase tem no máximo 20 palavras.
 - Nas correções da janela, os quatro anos respeitam start_year <= peak_start_year <= peak_end_year <= end_year.
-- Os valores dos enums ficam em inglês. Os textos ("summary", "problem", correções de texto) vão no idioma indicado na mensagem ("pt-PT" = português europeu, "en" = inglês).
-- "summary" é para o utilizador final: 2 a 4 frases diretas que dizem o que confirmaste, o que corrigiste e o que ficou em dúvida. Sem jargão desnecessário.
+- Os valores dos enums ficam em inglês. Os textos ("why", "summary", "problem", correções de texto) vão no idioma indicado na mensagem ("pt-PT" = português europeu, "en" = inglês).
+- "why" é a única frase tua que o utilizador vê, ao lado da credibilidade: até 15 palavras que dizem em que ela assenta (ex.: "Duas críticas a esta colheita apontam a mesma janela."). Fala do vinho e das fontes, nunca do rascunho nem da revisão.
+- "summary" é uma frase para registo interno: o que confirmaste ou corrigiste. Não chega ao utilizador.
 - Não uses travessões longos (—).`;
 
 const WINDOW = {
@@ -77,8 +80,9 @@ const ALERT = {
 export const REVIEW_SCHEMA = {
   type: 'object',
   properties: {
-    decision: { type: 'string', enum: ['approve', 'revise', 'deepen', 'insufficient'] },
+    decision: { type: 'string', enum: ['approve', 'revise', 'insufficient'] },
     credibility: { type: 'string', enum: ['high', 'medium', 'low'] },
+    why: { type: 'string' },
     summary: { type: 'string' },
     issues: {
       type: 'array',
@@ -104,8 +108,7 @@ export const REVIEW_SCHEMA = {
       required: ['tier', 'drinking_window', 'verdict', 'add_alerts'],
       additionalProperties: false,
     },
-    research_requests: { type: 'array', items: { type: 'string' } },
   },
-  required: ['decision', 'credibility', 'summary', 'issues', 'corrections', 'research_requests'],
+  required: ['decision', 'credibility', 'why', 'summary', 'issues', 'corrections'],
   additionalProperties: false,
 };

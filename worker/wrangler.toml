@@ -7,9 +7,10 @@ account_id = "b982e544937b4a0391a2acdab187131c"
 #   npx wrangler secret put ANTHROPIC_API_KEY
 [vars]
 MODEL = "claude-sonnet-5-5"
-EFFORT = "medium"
+EFFORT = "low"
+# Teto por análise; o número real depende das perguntas (SEARCHES em src/job.js).
 MAX_SEARCHES = "5"
-# Enólogo-chefe: revê a ficha antes de chegar ao utilizador.
+# Enólogo-chefe: revê a janela em fundo, já com a resposta no ecrã.
 REVIEW_MODEL = "claude-opus-5-5"
 REVIEW_EFFORT = "high"
 # Códigos de grupo aceites, separados por vírgula. Trocar para "rodar" o link.
@@ -27,3 +28,12 @@ binding = "DB"
 database_name = "enologo"
 # Preencher com o ID devolvido por: npx wrangler d1 create enologo
 database_id = "0e39c6ed-1612-43c4-9c15-1e6fb853553c"
+
+# Cada análise corre num Durable Object, para sobreviver ao bloqueio do telemóvel.
+[[durable_objects.bindings]]
+name = "JOBS"
+class_name = "AnalysisJob"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["AnalysisJob"]

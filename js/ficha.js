@@ -98,106 +98,114 @@
     var dw = f.drinking_window;
     var sub = b.status === 'drunk' && b.drunk_at
       ? esc(t('drunk_on', { d: I18N.dateFmt(b.drunk_at) }))
-      : esc(t('peak')) + ' ' + esc(yearsLabel(dw.peak_start_year, dw.peak_end_year));
+      : dw ? esc(t('peak')) + ' ' + esc(yearsLabel(dw.peak_start_year, dw.peak_end_year)) : f.price ? esc(priceLabel(f.price)) : '';
     return (
       '<button class="bottle-card" data-open="' + esc(b.id) + '">' + thumb +
         '<div class="info">' +
           '<div class="name">' + esc(f.wine.name) + '</div>' +
           '<div class="meta">' + esc([f.wine.producer, f.wine.vintage || t('no_vintage')].filter(Boolean).join(' · ')) + '</div>' +
-          '<div class="row">' + (b.status === 'drunk' ? '' : actionBadge(f.verdict.action)) + '<span class="sub">' + sub + '</span></div>' +
+          '<div class="row">' + (b.status === 'drunk' || !f.verdict ? '' : actionBadge(f.verdict.action)) + '<span class="sub">' + sub + '</span></div>' +
         '</div>' +
       '</button>'
     );
   }
 
-  function confLabel(c) { return t('conf_' + c); }
+  function priceLabel(p) {
+    return (p.min_eur === p.max_eur ? euros(p.min_eur) : t('price_range', { a: euros(p.min_eur, true), b: euros(p.max_eur) }));
+  }
+  function euros(n, bare) {
+    var v = String(Math.round(n * 100) / 100).replace('.', I18N.lang === 'en' ? '.' : ',');
+    return bare ? v : v + ' €';
+  }
 
-  // Cartão com o parecer do enólogo-chefe. Fichas antigas (sem revisão) não o mostram.
-  function renderFicha(b, nowYear, photoUrl) {
+  // Termómetro de fiabilidade de uma resposta. "note" acrescenta o estado da
+  // revisão. Fichas antigas só o têm na janela.
+  function thermo(conf, note) {
+    if (!conf) return '';
+    return '<div class="thermo ' + esc(conf.level) + '"><span class="thermo-bar" aria-hidden="true"><i></i><i></i><i></i></span>' +
+      '<span class="thermo-label">' + esc(t('reliability', { level: t('conf_' + conf.level) })) + '</span>' +
+      (conf.why ? '<span class="thermo-why">' + esc(conf.why) + '</span>' : '') +
+      (note ? '<span class="thermo-why">' + esc(note) + '</span>' : '') + '</div>';
+  }
+
+  // Resposta primeiro; justificação e fontes ficam recolhidas no fim.
+  function renderBody(b, nowYear) {
     var f = b.ficha;
     var w = f.wine;
-    var dw = f.drinking_window;
-    var html = '';
+    var conf = f.confidences;
+    var html = '<div class="hero"><h2>' + esc(w.name) + '</h2><div class="wine-meta">' + esc(wineMeta(w)) + '</div>';
+    if (w.grapes.length) html += '<div class="grapes">' + esc(w.grapes.join(', ')) + '</div>';
+    html += '</div>';
 
-    html += '<div class="hero">';
-    if (photoUrl || b.thumb) html += '<img class="hero-img" src="' + esc(photoUrl || b.thumb) + '" alt="">';
-    html += '<h2>' + esc(w.name) + '</h2>';
-    html += '<div class="wine-meta">' + esc(wineMeta(w)) + '</div>';
-    if (w.grapes && w.grapes.length) html += '<div class="grapes">' + esc(w.grapes.join(', ')) + '</div>';
-    html += '<div class="tags">';
-    var rv = f.review;
-    var reviewed = rv && rv.status === 'done';
-    html += '<span class="confidence-badge ' + esc(f.confidence) + '">' + esc(t('credibility')) + ' ' + esc(confLabel(f.confidence)) + '</span>';
-    if (f.tier) html += '<span class="tier-badge">' + esc(t('tier_' + f.tier)) + '</span>';
-    html += '</div></div>';
-
-    var insufficient = reviewed && rv.decision === 'insufficient';
-    if (insufficient) {
-      html += '<div class="insufficient-card"><div class="label">' + esc(t('insufficient_title')) + '</div>' +
-        '<div class="text">' + esc(t('insufficient_body')) + '</div></div>';
-    }
-
-    // Com informação insuficiente, o aviso substitui o veredicto: não damos uma
-    // recomendação firme que o enólogo-chefe não sustenta.
-    if (!insufficient) {
-      html += '<div class="verdict-card ' + esc(f.verdict.action) + '">';
-      html += '<div class="label">' + esc(t('verdict')) + ' · ' + esc(t('act_' + f.verdict.action)) + '</div>';
-      html += '<div class="text">' + esc(f.verdict.short) + '</div></div>';
-    }
-
-    html += '<div class="section"><h3>' + esc(t('window')) + (insufficient ? ' <span class="h3-note">' + esc(t('window_unconfirmed')) + '</span>' : '') + '</h3>' + windowViz(dw, nowYear) + '</div>';
-
-
-    if (f.justification) {
-      html += '<div class="section"><h3>' + esc(t('justification')) + '</h3><div class="content">' +
-        f.justification.split(/\n+/).filter(function (p) { return p.trim(); }).map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') +
-        '</div></div>';
-    }
-
-    if (f.alerts && f.alerts.length) {
-      html += '<div class="section"><h3>' + esc(t('alerts')) + '</h3><div class="content">';
-      f.alerts.forEach(function (a) {
-        html += '<div class="alert ' + esc(a.severity) + '"><div class="alert-icon">' + (a.severity === 'warning' ? '!' : 'i') + '</div>' +
-          '<div class="alert-text"><div class="alert-title">' + esc(a.title) + '</div><div class="alert-desc">' + esc(a.description) + '</div></div></div>';
-      });
-      html += '</div></div>';
+    if (f.drinking_window) {
+      var insufficient = f.review && f.review.status === 'done' && f.review.decision === 'insufficient';
+      var gauge = thermo(conf.window, b.job && b.job.answered ? t('window_checking') : '');
+      // Com informação insuficiente, o aviso substitui o veredicto: não damos uma
+      // recomendação firme que o enólogo-chefe não sustenta.
+      if (insufficient) {
+        html += '<div class="insufficient-card"><div class="label">' + esc(t('insufficient_title')) + '</div>' +
+          '<div class="text">' + esc(t('insufficient_body')) + '</div>' + gauge + '</div>';
+      } else {
+        html += '<div class="verdict-card ' + esc(f.verdict.action) + '">' +
+          '<div class="label">' + esc(t('verdict')) + ' · ' + esc(t('act_' + f.verdict.action)) + '</div>' +
+          '<div class="text">' + esc(f.verdict.short) + '</div>' + gauge + '</div>';
+      }
+      html += '<div class="section"><h3>' + esc(t('window')) + (insufficient ? ' <span class="h3-note">' + esc(t('window_unconfirmed')) + '</span>' : '') + '</h3>' + windowViz(f.drinking_window, nowYear) + '</div>';
+      if (f.alerts.length) {
+        html += '<div class="section"><h3>' + esc(t('alerts')) + '</h3><div class="content">' + f.alerts.map(function (a) {
+          return '<div class="alert ' + esc(a.severity) + '"><div class="alert-icon">' + (a.severity === 'warning' ? '!' : 'i') + '</div>' +
+            '<div class="alert-text"><div class="alert-title">' + esc(a.title) + '</div><div class="alert-desc">' + esc(a.description) + '</div></div></div>';
+        }).join('') + '</div></div>';
+      }
     }
 
     var s = f.serving;
-    html += '<div class="section"><h3>' + esc(t('serving')) + '</h3><div class="serving-grid">';
-    html += '<div class="serving-item"><div class="k">' + esc(t('temperature')) + '</div><div class="v">' + (s.temperature_celsius != null ? s.temperature_celsius + ' °C' : '?') + '</div></div>';
-    html += '<div class="serving-item"><div class="k">' + esc(t('decant')) + '</div><div class="v">' + (s.decant_minutes > 0 ? s.decant_minutes + ' min' : esc(t('no_decant'))) + '</div></div>';
-    if (s.glass_type) html += '<div class="serving-item wide"><div class="k">' + esc(t('glass')) + '</div><div class="v">' + esc(s.glass_type) + '</div></div>';
-    html += '</div>';
-    if (s.food_pairings && s.food_pairings.length) {
-      html += '<div class="pairings-wrap"><div class="k">' + esc(t('pairings')) + '</div><div class="pairings">' +
-        s.food_pairings.map(function (p) { return '<span class="pairing-tag">' + esc(p) + '</span>'; }).join('') + '</div></div>';
-    }
-    html += '</div>';
-
-    if (f.confidence_notes || (f.research_gaps && f.research_gaps.length)) {
-      html += '<div class="section"><h3>' + esc(t('confidence_note')) + '</h3><div class="content dim">';
-      if (f.confidence_notes) html += '<p>' + esc(f.confidence_notes) + '</p>';
-      if (f.research_gaps && f.research_gaps.length) {
-        html += '<p class="k">' + esc(t('gaps_title')) + '</p><ul class="plain-list">' +
-          f.research_gaps.map(function (g) { return '<li>' + esc(g) + '</li>'; }).join('') + '</ul>';
-      }
-      html += '</div></div>';
+    if (s) {
+      html += '<div class="section"><h3>' + esc(t('pairings')) + '</h3><div class="content">' +
+        '<div class="pairings">' + s.food_pairings.map(function (p) { return '<span class="pairing-tag">' + esc(p) + '</span>'; }).join('') + '</div>' +
+        '<p class="serve-line">' + [
+          s.temperature_celsius != null ? s.temperature_celsius + ' °C' : '',
+          s.decant_minutes > 0 ? t('decant_for', { n: s.decant_minutes }) : t('no_decant'),
+          s.glass_type,
+        ].filter(Boolean).map(esc).join(' · ') + '</p>' + thermo(conf.pairing) + '</div></div>';
     }
 
-    if (f.sources && f.sources.length) {
-      html += '<div class="section"><h3>' + esc(t('sources')) + '</h3><div class="content sources">' +
-        f.sources.map(function (x) {
-          return '<a href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer"><span class="src-host">' + esc(hostOf(x.url)) + '</span>' +
-            (x.title ? '<span class="src-title">' + esc(x.title) + '</span>' : '') +
-            (x.note ? '<span class="src-note">' + esc(x.note) + '</span>' : '') + '</a>';
-        }).join('') + '</div></div>';
+    if (f.similar) {
+      html += '<div class="section"><h3>' + esc(t('similar')) + '</h3><div class="content">' + (f.similar.length ? f.similar.map(function (x) {
+        return '<div class="similar"><div class="similar-name">' + esc(x.name) + (x.price_eur ? '<span class="similar-price">' + esc(euros(x.price_eur)) + '</span>' : '') + '</div>' +
+          '<div class="alert-desc">' + esc([x.producer, x.reason].filter(Boolean).join(' · ')) + '</div></div>';
+      }).join('') : '<p>' + esc(t('similar_none')) + '</p>') + thermo(conf.similar) + '</div></div>';
     }
+
+    if (f.questions.indexOf('price') >= 0) {
+      html += '<div class="section"><h3>' + esc(t('price')) + '</h3><div class="content">' + (f.price
+        ? '<div class="price">' + esc(priceLabel(f.price)) + '</div>' + (f.price.note ? '<div class="alert-desc">' + esc(f.price.note) + '</div>' : '')
+        : '<p>' + esc(t('price_none')) + '</p>') + thermo(conf.price) + '</div></div>';
+    }
+
+    var more = '';
+    if (f.tier && f.drinking_window) more += '<p>' + esc(t('tier')) + ': ' + esc(t('tier_' + f.tier)) + '</p>';
+    if (f.justification) more += f.justification.split(/\n+/).filter(Boolean).map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('');
+    if (f.research_gaps.length) {
+      more += '<p>' + esc(t('gaps_title')) + '</p><ul class="plain-list">' + f.research_gaps.map(function (g) { return '<li>' + esc(g) + '</li>'; }).join('') + '</ul>';
+    }
+    if (f.sources.length) {
+      more += '<div class="sources">' + f.sources.map(function (x) {
+        return '<a href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer"><span class="src-host">' + esc(hostOf(x.url)) + '</span>' +
+          (x.title ? '<span class="src-title">' + esc(x.title) + '</span>' : '') +
+          (x.note ? '<span class="src-note">' + esc(x.note) + '</span>' : '') + '</a>';
+      }).join('') + '</div>';
+    }
+    if (more) html += '<details class="section more"><summary>' + esc(t('why_sources')) + '</summary><div class="content">' + more + '</div></details>';
 
     if (b.warnings && b.warnings.length) html += '<p class="hint">' + esc(t('partial_warning')) + '</p>';
+    return html;
+  }
 
-    // Feedback
-    html += '<div class="section feedback" id="feedbackBox">';
+  // Avaliação e ações. Separado do corpo para a revisão poder atualizar a janela
+  // sem apagar um comentário a meio.
+  function renderFooter(b) {
+    var html = '<div class="section feedback" id="feedbackBox">';
     if (b.feedback) {
       html += '<p class="hint">' + esc(t('feedback_thanks')) + '</p>';
     } else {
@@ -224,15 +232,11 @@
     return html;
   }
 
-  function renderFailed(b, photoUrl, message) {
-    var html = '<div class="hero">';
-    if (photoUrl || b.thumb) html += '<img class="hero-img" src="' + esc(photoUrl || b.thumb) + '" alt="">';
-    html += '<h2>' + esc(t('failed_title')) + '</h2>';
-    if (message) html += '<p class="error-text">' + esc(message) + '</p>';
-    html += '</div><div class="ficha-actions">' +
+  function renderFailed(message) {
+    return '<div class="hero"><h2>' + esc(t('failed_title')) + '</h2>' +
+      (message ? '<p class="error-text">' + esc(message) + '</p>' : '') + '</div><div class="ficha-actions">' +
       '<button class="primary" data-action="retry">' + esc(t('try_again')) + '</button>' +
       '<button class="secondary danger" data-action="delete">' + esc(t('delete_bottle')) + '</button></div>';
-    return html;
   }
 
   root.Ficha = {
@@ -240,8 +244,8 @@
     windowViz: windowViz,
     relativeText: relativeText,
     bottleCard: bottleCard,
-    renderFicha: renderFicha,
+    renderBody: renderBody,
+    renderFooter: renderFooter,
     renderFailed: renderFailed,
-    hostOf: hostOf,
   };
 })(window);

@@ -176,17 +176,17 @@ def legend(y, items, x0=40, x1=1240, step=200):
 ARCH = {
     'pt': dict(
         eyebrow='Arquitetura · Enólogo', title='Como as peças se ligam',
-        desc='Arquitetura do Enólogo: o PWA no telemóvel guarda a adega localmente e fala só com um Cloudflare Worker, que guarda a chave, aplica quotas, regista custos em D1, chama o Claude Sonnet com pesquisa web e pede ao Claude Opus, o enólogo-chefe, que reveja o rascunho.',
+        desc='Arquitetura do Enólogo: o PWA no telemóvel guarda a adega localmente e fala só com um Cloudflare Worker, que guarda a chave, aplica quotas, regista custos em D1, chama o Claude Sonnet com pesquisa web e pede ao Claude Opus, o enólogo-chefe, que reveja a janela.',
         z_phone='TELEMÓVEL DO UTILIZADOR', z_cf='CLOUDFLARE', z_an='ANTHROPIC',
         idb=('Adega local', 'IndexedDB · fichas e fotos'), sw=('Service worker', 'cache · funciona offline'),
         pwa=('PWA Enólogo', 'HTML, CSS e JS sem build'), pages=('GitHub Pages', 'gpilatti.github.io/enologo'),
         worker=('Worker enologo-api', 'chave API · quotas · custo'), d1=('D1 na Europa', 'analyses · events'),
         claude=('Claude Sonnet 5.5', 'investigador · streaming'), search=('Pesquisa web', 'críticos · colheitas'),
         opus=('Claude Opus 5.5', 'enólogo-chefe · revisão'), l_draft='RASCUNHO', l_verdict='PARECER',
-        l_files='FICHEIROS', l_req='FOTO + CONTEXTO', l_back='FICHA EM SSE', l_ask='PROMPT + FOTO', l_stream='STREAM SSE',
+        l_files='FICHEIROS', l_req='FOTO+PERGUNTAS', l_back='ESTADO E FICHA', l_ask='PROMPT + FOTO', l_stream='STREAM SSE',
         l_log='CUSTO · EVENTOS',
         legend=('LEGENDA', [('focal', 'Único ponto com a chave'), ('box', 'Componente'), ('link', 'Pedido HTTPS'),
-                            ('dashed', 'Resposta em streaming'), ('zone', 'Onde corre')]),
+                            ('dashed', 'Resposta'), ('zone', 'Onde corre')]),
     ),
     'en': dict(
         eyebrow='Architecture · Enólogo', title='How the pieces connect',
@@ -197,10 +197,10 @@ ARCH = {
         worker=('enologo-api Worker', 'API key · quotas · cost'), d1=('D1 in Europe', 'analyses · events'),
         claude=('Claude Sonnet 5.5', 'researcher · streaming'), search=('Web search', 'critics · vintages'),
         opus=('Claude Opus 5.5', 'head sommelier · review'), l_draft='DRAFT', l_verdict='REVIEW',
-        l_files='STATIC FILES', l_req='PHOTO+CONTEXT', l_back='CARD VIA SSE', l_ask='PROMPT + PHOTO', l_stream='SSE STREAM',
+        l_files='STATIC FILES', l_req='PHOTO+QUESTIONS', l_back='STATUS AND CARD', l_ask='PROMPT + PHOTO', l_stream='SSE STREAM',
         l_log='COST · EVENTS',
         legend=('LEGEND', [('focal', 'Only place with the key'), ('box', 'Component'), ('link', 'HTTPS request'),
-                           ('dashed', 'Streamed response'), ('zone', 'Where it runs')]),
+                           ('dashed', 'Response'), ('zone', 'Where it runs')]),
     ),
 }
 
@@ -249,23 +249,21 @@ def architecture(t):
 SEQ = {
     'pt': dict(
         eyebrow='Sequência · Enólogo', title='O que acontece numa análise',
-        desc='Sequência de uma análise: o app envia a foto ao Worker, que verifica quotas em D1 e chama o Claude Sonnet com pesquisa web; o rascunho volta em streaming e o app pede a revisão do Claude Opus, o enólogo-chefe, que pode pedir pesquisas dirigidas e uma segunda revisão; o app guarda a ficha revista e o Worker regista o custo.',
+        desc='Sequência de uma análise: o app envia a foto e as perguntas ao Worker, que verifica quotas em D1 e fica com a análise; o Claude Sonnet pesquisa e responde; o app pergunta pelo estado até receber a resposta e guarda-a; se a pergunta incluir a janela, o Claude Opus revê-a em fundo e o app atualiza-a; o Worker regista o custo.',
         actors=[('Adega local', 'IndexedDB'), ('App', 'telemóvel'), ('Worker', 'Cloudflare'), ('Claude', 'Sonnet · Opus'), ('D1', 'Cloudflare')],
-        m1='FOTO+CONTEXTO', m2='QUOTA E TETO', m3='LIMITE OK', m4='SONNET: PROMPT+FOTO', self='PESQUISA WEB',
-        loop='[até 5 pesquisas]', m5='STREAM SSE', m6='RASCUNHO EM SSE', opt='[pause_turn]', m7='RETOMA PEDIDO',
-        r1='PEDE REVISÃO', r2='OPUS: RASCUNHO+FOTO', r3='PARECER (JSON)', opt2='[deepen]', r4='PESQUISA DIRIGIDA + 2.ª REVISÃO',
-        r5='FICHA REVISTA', m8='CUSTO+TOKENS', m9='GUARDA FICHA',
+        m1='FOTO+PERGUNTAS', m2='QUOTA E TETO', m3='LIMITE OK', ack='ACEITE', m4='SONNET: PROMPT+FOTO', self='PESQUISA WEB',
+        loop='[1 a 4 pesquisas]', m5='RESPOSTA (JSON)', poll='[até haver resposta]', m6='JÁ ACABOU?', m7='FICHA', m9='GUARDA FICHA',
+        opt='[se pediu a janela]', r2='OPUS: RASCUNHO+FOTO', r3='PARECER (JSON)', r5='JANELA REVISTA', m8='CUSTO+TOKENS',
         legend=('LEGENDA', [('link', 'Pedido'), ('dashed', 'Resposta'), ('accent', 'Resultado principal'),
                             ('async', 'Registo assíncrono'), ('frame', 'Repetição ou caso opcional')]),
     ),
     'en': dict(
         eyebrow='Sequence · Enólogo', title='What happens in one analysis',
-        desc='Sequence of one analysis: the app sends the photo to the Worker, which checks quotas in D1 and calls Claude Sonnet with web search; the draft streams back and the app asks Claude Opus, the head sommelier, to review it, which may request targeted searches and a second review; the app stores the reviewed card and the Worker logs the cost.',
+        desc='Sequence of one analysis: the app sends the photo and the questions to the Worker, which checks quotas in D1 and takes over the analysis; Claude Sonnet searches and answers; the app asks for the status until the answer arrives and saves it; if the window was asked for, Claude Opus reviews it in the background and the app updates it; the Worker logs the cost.',
         actors=[('Local cellar', 'IndexedDB'), ('App', 'phone'), ('Worker', 'Cloudflare'), ('Claude', 'Sonnet · Opus'), ('D1', 'Cloudflare')],
-        m1='PHOTO+CONTEXT', m2='QUOTA + BUDGET', m3='WITHIN LIMIT', m4='SONNET: PROMPT+PHOTO', self='WEB SEARCH',
-        loop='[up to 5 searches]', m5='SSE STREAM', m6='DRAFT VIA SSE', opt='[pause_turn]', m7='RESUME CALL',
-        r1='ASK FOR REVIEW', r2='OPUS: DRAFT+PHOTO', r3='REVIEW (JSON)', opt2='[deepen]', r4='TARGETED SEARCH + 2ND REVIEW',
-        r5='REVIEWED CARD', m8='COST+TOKENS', m9='SAVE CARD',
+        m1='PHOTO+QUESTIONS', m2='QUOTA + BUDGET', m3='WITHIN LIMIT', ack='ACCEPTED', m4='SONNET: PROMPT+PHOTO', self='WEB SEARCH',
+        loop='[1 to 4 searches]', m5='ANSWER (JSON)', poll='[until answered]', m6='DONE YET?', m7='CARD', m9='SAVE CARD',
+        opt='[if window asked]', r2='OPUS: DRAFT+PHOTO', r3='REVIEW (JSON)', r5='REVIEWED WINDOW', m8='COST+TOKENS',
         legend=('LEGEND', [('link', 'Request'), ('dashed', 'Response'), ('accent', 'Main result'),
                            ('async', 'Async logging'), ('frame', 'Loop or optional case')]),
     ),
@@ -275,7 +273,7 @@ SEQ = {
 def sequence(t):
     X = [140, 380, 640, 900, 1140]
     b = []
-    top, bottom = 112, 852
+    top, bottom = 112, 788
     # fragmentos (atrás de tudo)
     def frame(x, y, w, h, op, guard):
         tw = 44
@@ -285,21 +283,21 @@ def sequence(t):
             text(x + tw // 2, y + 12, op, 8, C['muted'], MONO, ls='0.12em'),
             text(x + tw + 8, y + 12, guard, 8, C['muted'], MONO, 'start', ls='0.04em'),
         ])
-    b.append(frame(852, 296, 216, 88, 'LOOP', t['loop']))
-    b.append(frame(340, 428, 340, 64, 'OPT', t['opt']))
-    b.append(frame(340, 668, 600, 56, 'OPT', t['opt2']))
+    b.append(frame(852, 316, 216, 88, 'LOOP', t['loop']))
+    b.append(frame(340, 456, 340, 84, 'LOOP', t['poll']))
+    b.append(frame(340, 600, 600, 120, 'OPT', t['opt']))
     # lifelines
     for x in X:
         b.append(f'    <line x1="{x}" y1="{top}" x2="{x}" y2="{bottom}" stroke="rgba(35,31,32,0.20)" stroke-width="1" stroke-dasharray="3,3"/>')
     # barras de ativação
     def act(x, y1, y2):
         return f'    <rect x="{x - 4}" y="{y1}" width="8" height="{y2 - y1}" fill="rgba(35,31,32,0.06)" stroke="{C["muted"]}" stroke-width="0.8"/>'
-    b.append(act(X[1], 152, 836))
-    b.append(act(X[2], 160, 796))
-    b.append(act(X[3], 268, 408))
-    b.append(act(X[3], 604, 640))
+    b.append(act(X[1], 152, 736))
+    b.append(act(X[2], 160, 768))
+    b.append(act(X[3], 288, 436))
+    b.append(act(X[3], 640, 676))
     b.append(act(X[4], 196, 232))
-    b.append(act(X[4], 780, 800))
+    b.append(act(X[4], 752, 772))
     # mensagens (y cresce para baixo)
     def msg(i, j, y, s, color='muted', dash=None, marker='arrow'):
         x1, x2 = X[i], X[j]
@@ -309,25 +307,24 @@ def sequence(t):
     b.append(msg(1, 2, 168, t['m1'], 'link', marker='arrow-link'))
     b.append(msg(2, 4, 204, t['m2']))
     b.append(msg(4, 2, 232, t['m3'], dash='4,3'))
-    b.append(msg(2, 3, 276, t['m4'], 'link', marker='arrow-link'))
+    b.append(msg(2, 1, 268, t['ack'], dash='4,3'))
+    b.append(msg(2, 3, 296, t['m4'], 'link', marker='arrow-link'))
     # auto-mensagem: pesquisa web
-    b.append(path(f'M 904,332 H 944 V 356 H 908', 'muted'))
-    b.append(text(952, 348, t['self'], 8, C['muted'], MONO, 'start', ls='0.06em'))
-    b.append(msg(3, 2, 408, t['m5'], dash='4,3'))
-    b.append(msg(1, 2, 472, t['m7']))
-    b.append(msg(2, 1, 524, t['m6'], dash='4,3'))
-    b.append(msg(1, 2, 568, t['r1'], 'link', marker='arrow-link'))
-    b.append(msg(2, 3, 604, t['r2'], 'link', marker='arrow-link'))
-    b.append(msg(3, 2, 640, t['r3'], dash='4,3'))
-    b.append(msg(1, 3, 708, t['r4']))
-    b.append(msg(2, 1, 756, t['r5'], 'accent', marker='arrow-accent'))
-    b.append(msg(2, 4, 790, t['m8'], dash='4,3', marker='arrow-open'))
-    b.append(msg(1, 0, 828, t['m9']))
+    b.append(path(f'M 904,352 H 944 V 376 H 908', 'muted'))
+    b.append(text(952, 368, t['self'], 8, C['muted'], MONO, 'start', ls='0.06em'))
+    b.append(msg(3, 2, 436, t['m5'], dash='4,3'))
+    b.append(msg(1, 2, 496, t['m6'], 'link', marker='arrow-link'))
+    b.append(msg(2, 1, 528, t['m7'], 'accent', marker='arrow-accent'))
+    b.append(msg(1, 0, 568, t['m9']))
+    b.append(msg(2, 3, 640, t['r2'], 'link', marker='arrow-link'))
+    b.append(msg(3, 2, 676, t['r3'], dash='4,3'))
+    b.append(msg(2, 1, 704, t['r5'], 'accent', marker='arrow-accent'))
+    b.append(msg(2, 4, 762, t['m8'], dash='4,3', marker='arrow-open'))
     # atores
     for x, (n, s) in zip(X, t['actors']):
         focal = n == 'Worker'
         b.append(node(x - 88, 48, 176, 60, n, s, focal=focal))
-    b.append(legend(876, t['legend'], step=232))
+    b.append(legend(812, t['legend'], step=232))
     return '\n'.join(b)
 
 
@@ -340,7 +337,7 @@ JOUR = {
         stages=['Recebe o link', 'Instala', 'Fotografa', 'Espera a análise', 'Lê a ficha'],
         levels=['ALTO', 'NEUTRO', 'BAIXO'], rows=['AÇÕES', 'ONDE', 'EVENTOS'],
         actions=['Toca no link no grupo', 'Abre no browser certo', 'Foto do rótulo e guarda', 'Vê pesquisas e fontes', 'Janela, veredicto, avaliação'],
-        touch=['WhatsApp', 'ecrã de instalação', 'câmara · formulário', 'progresso ao vivo · 1 a 3 min', 'ficha'],
+        touch=['WhatsApp', 'ecrã de instalação', 'câmara · formulário', 'progresso · pode bloquear o ecrã', 'ficha'],
         events=['app_open', 'install_prompt', 'analysis_started', 'analysis_succeeded', 'feedback'],
         pains=['BROWSER DO WHATSAPP', 'ANDROID: ABRIR PELO ÍCONE'],
         legend=('LEGENDA', [('curve', 'Sentimento'), ('trough', 'Ponto mais baixo'), ('pain', 'Atrito conhecido')]),
@@ -352,7 +349,7 @@ JOUR = {
         stages=['Gets the link', 'Installs', 'Takes the photo', 'Waits', 'Reads the card'],
         levels=['HIGH', 'NEUTRAL', 'LOW'], rows=['ACTIONS', 'WHERE', 'EVENTS'],
         actions=['Taps the link in the group', 'Opens the right browser', 'Label photo, storage', 'Sees searches, sources', 'Window, verdict, rating'],
-        touch=['WhatsApp', 'install screen', 'camera · form', 'live progress · 1 to 3 min', 'card'],
+        touch=['WhatsApp', 'install screen', 'camera · form', 'progress · screen can lock', 'card'],
         events=['app_open', 'install_prompt', 'analysis_started', 'analysis_succeeded', 'feedback'],
         pains=['WHATSAPP BROWSER', 'ANDROID: OPEN FROM ICON'],
         legend=('LEGEND', [('curve', 'Sentiment'), ('trough', 'Lowest point'), ('pain', 'Known friction')]),
@@ -397,7 +394,7 @@ def journey(t):
 def main():
     specs = [
         ('arquitetura', 'architecture', ARCH, architecture, 1280, 680, 64),
-        ('analise', 'analysis', SEQ, sequence, 1280, 900, 24),
+        ('analise', 'analysis', SEQ, sequence, 1280, 836, 24),
         ('percurso', 'journey', JOUR, journey, 1200, 528, 16),
     ]
     for pt_name, en_name, data, fn, w, h, y0 in specs:

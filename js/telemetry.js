@@ -49,7 +49,7 @@
           method: 'POST', keepalive: true,
           headers: api.headers({ 'content-type': 'application/json' }),
           body: JSON.stringify({ events: batch }),
-        });
+        }).catch(function () { save(batch.concat(load())); }); // não chegou: volta à fila
         save(q.slice(batch.length));
       } catch (e) {}
       return Promise.resolve();

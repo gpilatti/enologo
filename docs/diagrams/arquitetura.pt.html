@@ -23,7 +23,7 @@
   <div class="diagram-container">
   <svg viewBox="0 64 1280 680" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="arquitetura-pt-title arquitetura-pt-desc">
     <title id="arquitetura-pt-title">Como as peças se ligam</title>
-    <desc id="arquitetura-pt-desc">Arquitetura do Enólogo: o PWA no telemóvel guarda a adega localmente e fala só com um Cloudflare Worker, que guarda a chave, aplica quotas, regista custos em D1, chama o Claude Sonnet com pesquisa web e pede ao Claude Opus, o enólogo-chefe, que reveja o rascunho.</desc>
+    <desc id="arquitetura-pt-desc">Arquitetura do Enólogo: o PWA no telemóvel guarda a adega localmente e fala só com um Cloudflare Worker, que guarda a chave, aplica quotas, regista custos em D1, chama o Claude Sonnet com pesquisa web e pede ao Claude Opus, o enólogo-chefe, que reveja a janela.</desc>
     <defs>
       <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#5C5658"/></marker>
       <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#722F37"/></marker>
@@ -46,11 +46,11 @@
     <rect x="244" y="475" width="64" height="12" fill="#FAF7F2"/>
     <text x="276" y="484" fill="#7A5E2C" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">FICHEIROS</text>
     <line x1="408" y1="304" x2="548" y2="304" stroke="#7A5E2C" stroke-width="1.2" marker-end="url(#arrow-link)"/>
-    <rect x="432" y="285" width="96" height="12" fill="#FAF7F2"/>
-    <text x="480" y="294" fill="#7A5E2C" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">FOTO + CONTEXTO</text>
+    <rect x="436" y="285" width="88" height="12" fill="#FAF7F2"/>
+    <text x="480" y="294" fill="#7A5E2C" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">FOTO+PERGUNTAS</text>
     <line x1="552" y1="332" x2="412" y2="332" stroke="#5C5658" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
-    <rect x="440" y="343" width="80" height="12" fill="#FAF7F2"/>
-    <text x="480" y="352" fill="#5C5658" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">FICHA EM SSE</text>
+    <rect x="436" y="343" width="88" height="12" fill="#FAF7F2"/>
+    <text x="480" y="352" fill="#5C5658" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">ESTADO E FICHA</text>
     <line x1="848" y1="304" x2="988" y2="304" stroke="#7A5E2C" stroke-width="1.2" marker-end="url(#arrow-link)"/>
     <rect x="878" y="285" width="84" height="12" fill="#FAF7F2"/>
     <text x="920" y="294" fill="#7A5E2C" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">PROMPT + FOTO</text>
@@ -120,7 +120,7 @@
     <line x1="504" y1="718" x2="524" y2="718" stroke="#7A5E2C" stroke-width="1.2" marker-end="url(#arrow-link)"/>
     <text x="532" y="721" fill="#5C5658" font-size="9" font-family="'Inter', system-ui, sans-serif" text-anchor="start">Pedido HTTPS</text>
     <line x1="736" y1="718" x2="756" y2="718" stroke="#5C5658" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
-    <text x="764" y="721" fill="#5C5658" font-size="9" font-family="'Inter', system-ui, sans-serif" text-anchor="start">Resposta em streaming</text>
+    <text x="764" y="721" fill="#5C5658" font-size="9" font-family="'Inter', system-ui, sans-serif" text-anchor="start">Resposta</text>
     <rect x="968" y="712" width="20" height="12" rx="3" fill="rgba(35,31,32,0.02)" stroke="rgba(35,31,32,0.12)" stroke-width="0.8"/>
     <text x="996" y="721" fill="#5C5658" font-size="9" font-family="'Inter', system-ui, sans-serif" text-anchor="start">Onde corre</text>
   </svg>
